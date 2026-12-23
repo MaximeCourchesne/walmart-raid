@@ -8,7 +8,7 @@
 </head>
 <body>
   <main>
-    <canvas id="game" aria-label="Walmart Raid. Get loot to the green cash out zone. Move to start."></canvas>
+    <canvas id="game" aria-label="Walmart Raid. Bouge pour commencer et rapporte ton butin à la caisse verte."></canvas>
     <div class="score glass">
       <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 12h1m12 0h1"/></svg>
       <b id="cash">$0</b><span></span>
@@ -21,7 +21,26 @@
       <button class="glass" id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 6v12m8-12v12" stroke-width="4"/></svg></button>
     </nav>
     <div id="markers"></div>
-    <div id="guard" class="tag" hidden></div>
+    <section class="glass" id="chaosHud" aria-label="Chaos">
+      <div><b id="chaosTitle">CHAOS</b><span id="charge"><i></i><i></i><i></i></span><b id="wrecks"></b></div>
+      <button data-do="lure" id="lure"><kbd>Q</kbd> <span id="lureLabel">Leurre sonore</span></button>
+    </section>
+    <div id="danger" hidden></div>
+    <div class="guard tag" hidden></div>
+    <div class="guard tag" hidden></div>
+    <div class="guard tag" hidden></div>
+    <section id="abilities" class="glass">
+      <button data-do="shoot"><kbd>G</kbd>Canon <b id="ammo"></b></button>
+      <button data-do="grenade"><kbd>H</kbd>Grenade <b id="grenades"></b></button>
+      <button data-do="foam"><kbd>X</kbd>Extincteur <b id="foam"></b></button>
+      <button data-do="duel"><kbd>T</kbd><span id="challenge">Duel 1v1</span></button>
+      <button data-do="block" hidden><kbd>V</kbd>Parade</button>
+    </section>
+    <section id="duel" class="glass" hidden>
+      <div><b>TOI</b><span id="roundTime"></span><b>GARDE</b></div>
+      <div><progress id="hp" max="5"></progress><progress id="opponentHp" max="5"></progress></div>
+      <strong id="fightHint"></strong>
+    </section>
     <canvas id="radar" class="glass" width="848" height="543" title="Plan du magasin (Tab)"></canvas>
     <div id="gear"></div>
     <div id="tug" class="glass" hidden>Résiste ! Appuie plusieurs fois sur E et recule
@@ -42,7 +61,12 @@
     <p id="result"></p>
     <p>Rapporte les objets à la <strong>caisse verte</strong>. La batte du rayon Sports donne cinq coups puissants. Les boissons près des caisses accélèrent tes déplacements.</p>
     <p><strong>E</strong> pour saisir un panier. Pousse-le près d’un article et appuie sur <strong>B</strong> pour charger. À mains libres, B retire le dernier article. Un choc peut en éjecter un.</p>
-    <p>Le point rouge indique le garde. S’il saisit ton butin, appuie plusieurs fois sur <strong>E</strong> en reculant, ou frappe avec <strong>R</strong>.</p>
+    <p>Les trois gardes apparaissent en rouge sur le plan. Si l’un d’eux saisit ton butin, appuie plusieurs fois sur <strong>E</strong> en reculant, ou frappe avec <strong>R</strong>.</p>
+    <p><strong>Maj</strong> pour défoncer un rayon à pleine vitesse. Deux coups de poing ou un coup de batte suffisent aussi. Saute par-dessus les pièges et les robots avec <strong>Espace</strong>.</p>
+    <p><strong>Q</strong> pose un leurre sonore pendant 6 s. Après trois incidents, les robots se déchaînent et la caisse paie double pendant 12 s.</p>
+    <p><strong>T</strong> défie un garde aux poings. Frappe avec <strong>R</strong>, pare avec <strong>V</strong> juste avant l’impact et riposte pour doubler les dégâts. T annule le duel.</p>
+    <p>Ramasse le canon orange puis tire avec <strong>G</strong>. <strong>H</strong> lance une grenade. Tire dessus pour la déclencher en vol. <strong>X</strong> éteint les foyers à proximité.</p>
+    <p>Ramasse les pouvoirs pour les combiner. L’aimant remplit ton panier, Séisme démolit la zone à l’atterrissage et Titan te permet de traverser les rayons.</p>
     <p class="keys">Flèches / WASD · Maj pour courir · Espace pour sauter · F pour lancer · Glisser pour pivoter · Molette pour zoomer · C pour recentrer</p>
     <div class="actions"><button id="restart">Rejouer</button><button id="resume">Reprendre</button></div>
   </dialog>
@@ -57,7 +81,9 @@
     </fieldset>
     <div id="sliders"></div>
     <div class="checks">
-      <label><input id="security" type="checkbox"> Garde</label>
+      <label><input id="chaos" type="checkbox"> Chaos</label>
+      <label><input id="fire" type="checkbox"> Feu</label>
+      <label><input id="security" type="checkbox"> Gardes</label>
       <label><input id="collisions" type="checkbox"> Collisions</label>
       <label><input id="slow" type="checkbox"> Ralenti</label>
       <label><input id="debug" type="checkbox"> Volumes</label>
@@ -65,11 +91,25 @@
     <div class="actions"><button id="reset">Rejouer</button><button id="done">Reprendre</button></div>
   </dialog>
   <script src="game.js"></script>
+  <script src="chaos.js"></script>
+  <script src="bots.js"></script>
+  <script src="destruction.js"></script>
+  <script src="combat.js"></script>
+  <script src="structure.js"></script>
+  <script src="powers.js"></script>
+  <script src="gun.js"></script>
+  <script src="fire.js"></script>
   <script src="vendor/three.min.js"></script>
   <script src="vendor/Reflector.js"></script>
   <script src="store.js"></script>
   <script src="models.js"></script>
+  <script src="hazards-view.js"></script>
+  <script src="debris-view.js"></script>
   <script src="view.js"></script>
+  <script src="structure-view.js"></script>
+  <script src="powers-view.js"></script>
+  <script src="gun-view.js"></script>
+  <script src="fire-view.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

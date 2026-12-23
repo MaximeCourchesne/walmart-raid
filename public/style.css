@@ -61,7 +61,34 @@ output {text-align:right}
   svg {width:16px;height:16px}
 }
 
-#guard {background:#992d30;color:white}
+.guard {background:#992d30;color:white}
+#abilities {position:absolute;right:24px;bottom:92px;padding:5px;min-width:150px;font-size:13px}
+#abilities button:not([hidden]) {display:flex;align-items:center;gap:8px;background:none;border:none;padding:6px 9px;width:100%}
+#abilities button:hover {background:#ffffff18}
+#ammo,#grenades,#foam {margin-left:auto;color:#ffda52}
+#foam {color:#7af2b9}
+#duel {position:absolute;left:50%;top:22px;transform:translateX(-50%);width:min(370px,52vw);padding:9px 14px;text-align:center}
+#duel div {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+#duel progress {width:48%;height:17px;accent-color:#69ecb4}
+#duel #opponentHp {direction:rtl;accent-color:#ff6559}
+#duel strong {color:#ffce37;font-size:14px}
+#duel:not([hidden])~.keysBar {display:none}
+#duel:not([hidden])~#event {top:79%;font-size:19px}
+#duel:not([hidden])~#touch button:not([data-do=hit]) {display:none}
+#gear {max-width:min(440px,36vw);font-size:14px}
+@media(max-width:1300px) {
+  #gear {left:auto;right:24px;top:77px;transform:none}
+}
+@media(max-width:940px) {
+  #duel {top:70px}
+  #abilities {right:8px;bottom:68px;font-size:12px;min-width:0}
+  #abilities button:not([hidden]) {padding:3px 5px}
+  #event {font-size:16px}
+}
+@media(pointer:coarse) {
+  #abilities {bottom:145px}
+  #abilities kbd {display:none}
+}
 #radar {position:absolute;bottom:92px;left:21px;width:min(18vw,225px);cursor:zoom-in}
 #radar.big {top:50%;left:50%;transform:translate(-50%,-50%);width:min(90vw,115vh,880px);z-index:6;cursor:zoom-out;background:#0d1d30f5}
 #gear,#tug {position:absolute;left:50%;transform:translateX(-50%);text-align:center}
@@ -77,4 +104,33 @@ output {text-align:right}
 @media(pointer:coarse) {
   #radar:not(.big) {bottom:130px;width:121px;left:8px}
   #touch>div:last-child {max-width:60%;text-align:right}
+}
+
+#chaosHud {position:absolute;top:80px;left:24px;z-index:3;padding:9px 13px;font-size:13px;min-width:185px}
+#chaosHud>div,#charge,#lure {display:flex;align-items:center;gap:8px}
+#chaosTitle {font-size:12px;letter-spacing:.06em;color:#ffcb42}
+#charge {gap:3px}
+#charge i {background:#ffffff30;width:14px;height:10px;transform:skew(-11deg)}
+#charge .lit {background:#ffbd21}
+#wrecks {margin-left:auto;font-weight:500}
+#lure {color:#abfcf2;border:none;margin-top:7px;padding:0;background:none}
+#lure:disabled {opacity:.67}
+#lure:hover {color:#ffcd55}
+#chaosHud.storm {background:#802f0bed;border-color:#ffc42b}
+#chaosHud.storm #charge {display:none}
+#danger {position:absolute;bottom:17%;left:50%;transform:translateX(-50%);padding:8px 14px;color:white;background:#b22b0aee;border:2px solid #ffcf82;border-radius:7px;font-weight:700;white-space:nowrap}
+#tug:not([hidden]) {z-index:2}
+@media(min-width:1040px) {
+  #chaosHud {left:276px;top:16px;padding:6px 12px}
+  #lure {margin-top:3px}
+}
+@media(min-width:1040px) and (max-width:1210px) {
+  #gear {left:auto;right:24px;top:74px;transform:none}
+}
+@media(max-width:760px) {
+  #chaosHud {top:54px;left:8px;min-width:0;padding:6px 9px;font-size:11px}
+  #chaosTitle {font-size:10px}
+  #charge i {width:9px}
+  #gear {top:56px;left:auto;right:8px;max-width:44vw;transform:none}
+  #danger {bottom:27%}
 }

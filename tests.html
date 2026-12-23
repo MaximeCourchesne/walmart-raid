@@ -3,6 +3,14 @@
 <title>Solo simulation checks</title>
 <pre id="report"></pre>
 <script src="public/game.js"></script>
+<script src="public/chaos.js"></script>
+<script src="public/bots.js"></script>
+<script src="public/destruction.js"></script>
+<script src="public/combat.js"></script>
+<script src="public/structure.js"></script>
+<script src="public/powers.js"></script>
+<script src="public/gun.js"></script>
+<script src="public/fire.js"></script>
 <script>
 const out = document.querySelector('#report');
 function check(name,fn) {
@@ -13,7 +21,9 @@ function check(name,fn) {
 }
 const game=new Raid();
 const stockCount=game.items.length;
+game.settings.fire=false;
 game.settings.security=false;
+game.settings.chaos=false;
 function setupTV(){
   game.reset();
   game.add('TV',235,159);
@@ -298,4 +308,268 @@ check('No store fixture extends outside the playable space or overlaps another f
     STORE.fixtures.every(b=>a===b || Math.abs(a.x-b.x)>=(a.w+b.w)/2 ||
       Math.abs(a.y-b.y)>=(a.h+b.h)/2));
 });
+
+// Isolate one hazard in the open central aisle while retaining its normal tuning.
+function trapCase(kind) {
+  game.settings.chaos=true;
+  game.settings.security=false;
+  game.reset();
+  game.bots=[];
+  const trap=game.traps.find(t=>t.kind===kind);
+  Object.assign(trap,{x:256,y:159,dx:0,dy:-1});
+  game.traps=[trap];
+  game.running=true;
+  return trap;
+}
+check('Chaos waits for the first action and resets between rounds',()=>{
+  game.settings.chaos=true;
+  game.reset();
+  const positions=game.bots.map(b=>[b.x,b.y]);
+  step(.5);
+  return positions.length>0 && game.traps.length>0 && game.chaosTime===0 &&
+    game.bots.every((b,i)=>b.x===positions[i][0] && b.y===positions[i][1]) &&
+    !game.chaosHits && !game.storm && !game.lure && !game.lureCooldown;
+});
+check('Lab switch disables active traps and the lure',()=>{
+  const trap=trapCase('spring');
+  game.settings.chaos=false;
+  game.action('lure');
+  step(.2);
+  return !trap.cool && !game.player.z && !game.chaosHits && !game.lure;
+});
+check('Spring launches along its arrow and counts only once during cooldown',()=>{
+  const trap=trapCase('spring');
+  step(.05);
+  if(game.player.z<=0 || game.player.vy>=0 || !trap.cool || game.chaosHits!==1) return false;
+  const parcel=game.add('Parcel',trap.x,trap.y);
+  parcel.vx=12;
+  step(.05);
+  return parcel.z===0 && game.chaosHits===1 && !game.cash;
+});
+check('An airborne player clears a spring without using its charge',()=>{
+  const trap=trapCase('spring');
+  game.action('jump');
+  step(.16);
+  return game.player.z>8 && !trap.cool && !game.chaosHits;
+});
+check('Soap knocks the player off balance without launching them',()=>{
+  const trap=trapCase('soap');
+  step(.05);
+  const p=game.player;
+  return trap.cool>0 && p.stumble>0 && !p.z && Math.hypot(p.vx,p.vy)>0;
+});
+check('A loose item sets off a spring without being cashed out',()=>{
+  const trap=trapCase('spring');
+  game.player.x=215;
+  const parcel=game.add('Parcel',trap.x,trap.y);
+  parcel.vx=12;
+  step(.05);
+  return parcel.z>0 && parcel.vy<0 && game.chaosHits===1 && !game.cash;
+});
+check('Third trigger starts a 12-second storm, doubles sales once and resets',()=>{
+  trapCase('spring');
+  game.chaosHits=2;
+  step(.1);
+  if(game.storm<11.8 || game.storm>12) return false;
+  game.add('Bear',STORE.exit.x,STORE.exit.y);
+  step(.2);
+  if(game.cash!==2*STORE.catalog.Bear.price || game.stats.sales!==1) return false;
+  game.reset();
+  return !game.storm && !game.chaosHits && !game.cash;
+});
+check('A linked aisle carries a player from spring to soap to spring without input',()=>{
+  game.reset();
+  game.bots=[];
+  game.running=true;
+  const [start,soap,end]=game.traps;
+  Object.assign(game.player,{x:start.x,y:start.y});
+  step(1.1);
+  return start.cool>0 && soap.cool>0 && end.cool>0 && game.storm>0 && !game.cash;
+});
+check('Lure stays in place for six seconds and takes fourteen seconds to recharge',()=>{
+  game.reset();
+  game.bots=[];game.traps=[];
+  game.action('lure');
+  const {x,y}=game.player;
+  step(.3,0,-1);
+  if(!game.lure || game.lure.x!==x || game.lure.y!==y || game.player.y===y ||
+     Math.abs(game.lure.time-5.7)>.02) return false;
+  step(5.8);
+  game.action('lure');
+  if(game.lure || game.lureCooldown<7.8 || game.lureCooldown>8) return false;
+  step(8);
+  game.action('lure');
+  return game.lure?.time===6 && game.lureCooldown===14;
+});
+function dashCase() {
+  game.reset();
+  game.traps=[];
+  const bot=game.bots[0];
+  game.bots=[bot];
+  Object.assign(bot,{x:256,y:179,dx:0,dy:-1,vx:0,vy:-180,mode:'dash',timer:.5});
+  game.running=true;
+  return bot;
+}
+check('A charging scrubber knocks down a grounded player',()=>{
+  dashCase();
+  step(.12);
+  return game.player.fall>0 && game.stats.falls===1;
+});
+check('A well-timed jump avoids a charging scrubber',()=>{
+  const bot=dashCase();
+  game.bots=[];
+  game.action('jump');
+  step(.18);
+  game.bots=[bot];
+  step(.12);
+  return game.player.z>10 && bot.y<game.player.y+bot.radius && !game.player.fall && !game.stats.falls;
+});
+check('A bat strike stuns a charging scrubber before impact',()=>{
+  const bot=dashCase();
+  game.player.bat=1;
+  game.action('hit');
+  step(.12);
+  return bot.mode==='stunned' && bot.timer>0 && !game.player.fall && !game.player.bat;
+});
+check('A deflected scrubber can knock down the guard',()=>{
+  const bot=dashCase();
+  game.settings.security=true;
+  Object.assign(game.guard,{x:256,y:206});
+  game.player.bat=1;
+  game.action('hit');
+  step(.16);
+  game.settings.security=false;
+  return game.guard.fall>0 && bot.mode==='stunned' && !game.player.fall;
+});
+check('A lure redirects a scrubber before it locks its charge',()=>{
+  const bot=dashCase();
+  game.action('lure');
+  game.player.x+=45;
+  Object.assign(bot,{mode:'patrol',timer:0,vx:0,vy:0,dx:1,dy:0});
+  step(.05);
+  return bot.mode==='windup' && Math.abs(bot.dx)<.01 && bot.dy<-.99;
+});
+function demolitionCase(x=122,y=159) {
+  game.settings.chaos=true;game.settings.security=false;
+  game.reset();game.bots=[];game.traps=[];
+  Object.assign(game.player,{x,y,dy:-1});
+  return departments[0];
+}
+check('Walking stops at the display, sprinting breaks through and scatters stock',()=>{
+  const f=demolitionCase();
+  step(1,0,-1);
+  if(!game.fixtures.includes(f) || game.player.y<106) return false;
+  demolitionCase();
+  step(.68,0,-1,true);
+  const laptop=game.items.find(o=>o.name==='Laptop');
+  return game.broken.has(f) && !game.fixtures.includes(f) && game.player.y<f.y &&
+    game.debris.length>0 && laptop && (laptop.z!==15 || laptop.y!==f.y) && game.cash===0;
+});
+check('Two punches leave a passable breach. Reset restores the original floor plan',()=>{
+  const f=demolitionCase(122,116);
+  const start={x:122,y:115},end={x:122,y:64};
+  game.action('hit');
+  if(game.broken.has(f)||clearPath(start,end,7,game.fixtures)) return false;
+  step(.62);game.action('hit');
+  if(!clearPath(start,end,7,game.fixtures) || !game.broken.has(f)) return false;
+  step(8);
+  if(game.debris.length || game.impacts.length) return false;
+  game.reset();
+  return game.fixtures.includes(f) && !game.stats.wrecked && !game.broken.size;
+});
+check('One bat swing breaks a grocery rack',()=>{
+  const f=aisles[0];
+  demolitionCase(f.x,f.y+f.h/2+23);
+  game.player.bat=1;
+  game.action('hit');
+  return game.broken.has(f) && game.stats.wrecked===1 && !game.player.bat;
+});
+check('A charging robot opens a path through a counter',()=>{
+  const f=demolitionCase(256,159);
+  const bot=createBots()[0];
+  Object.assign(bot,{x:122,y:134,mode:'dash',timer:.5,dx:0,dy:-1,vx:0,vy:-180});
+  game.bots=[bot];game.running=true;
+  step(.2);
+  return game.broken.has(f) && bot.mode==='stunned';
+});
+check('Broken windows keep the player inside and count only once',()=>{
+  demolitionCase(263,STORE.bottom-9);
+  game.action('hit');step(.7,0,1);game.action('hit');
+  return game.wallsHit.size===1 && game.player.y<=STORE.bottom-game.player.radius;
+});
+check('Destroyed loot cannot pay out',()=>{
+  demolitionCase();
+  const tv=game.add('TV',256,249);
+  game.impact(tv,190);tv.cool=0;game.impact(tv,190);
+  game.sell();
+  return !game.items.includes(tv) && !game.cash && game.stats.lost===1;
+});
+check('All fixture types can be destroyed without changing the next round',()=>{
+  demolitionCase();
+  for(const f of STORE.fixtures) game.damageFixture(f,1,f.x,f.y,1,0);
+  if(game.fixtures.length || game.debris.length>150 || game.broken.size!==STORE.fixtures.length) return false;
+  game.reset();
+  return game.fixtures.length===STORE.fixtures.length && !game.debris.length;
+});
+check('A falling sign gives warning, knocks down a target and only falls once',()=>{
+  demolitionCase(signZone.x,signZone.y);
+  game.chaosHits=3;game.running=true;
+  step(2);
+  if(!game.storm || game.player.fall || game.signFall<1.9) return false;
+  step(1.1);
+  const firstFall=game.signFall;
+  if(!game.player.fall || game.stats.wrecked<1 || firstFall<3) return false;
+  step(12);game.chaosHits=3;step(4);
+  return game.signFall===firstFall;
+});
+check('A second blow dismantles the stunned scrubber',()=>{
+  const b=dashCase();
+  game.action('hit');
+  step(.58);
+  Object.assign(b,{x:game.player.x,y:game.player.y+15});
+  game.action('hit');
+  return !game.bots.includes(b) && game.debris.length>0;
+});
+check('Chaos toggle clears an active impulse on every body',()=>{
+  game.reset();
+  const bodies=[game.player,...game.guards,...game.items];
+  for(const o of bodies) o.trapPush={dx:1,dy:0,speed:105,left:.2};
+  game.resetChaos();
+  return bodies.every(o=>!o.trapPush);
+});
+check('All 408 structural bays can break, once each, and reset restores the shell',()=>{
+  demolitionCase();
+  return ruinAt(game,256,-200,1600)===408 && !ruinAt(game,256,159) &&
+    game.debris.length<=150 && (game.reset(),game.ruins.size===0);
+});
+check('A shattered floor disables a spring even after its cooldown',()=>{
+  demolitionCase(218,51);game.traps=createTraps();
+  ruinAt(game,218,51);game.running=true;step(.2);
+  return game.player.z===0 && !game.traps[0].cool;
+});
+check('Fire spreads to neighbors, burns fuel and leaves permanent damage',()=>{
+  game.settings.fire=true;demolitionCase(256,159);
+  const first=[...game.fires.values()][0];
+  game.running=true;step(7.5);
+  if(game.fires.size<5 || !game.broken.size || !damagedFloor(game,first)) return false;
+  step(5);
+  return !game.fires.has(first.id) && game.burned.has(first.id);
+});
+check('Foam stops propagation and reset restores the fire',()=>{
+  demolitionCase(168,64);game.action('foam');step(9);
+  if(game.fires.size || game.foamCool) return false;
+  game.reset();
+  return game.fires.size===1 && !game.burned.size;
+});
+check('Walking into a fire knocks the player back',()=>{
+  demolitionCase(173,42);game.running=true;step(.8);
+  return game.player.fall>0;
+});
+check('Grenades cause a second fire without igniting the safe cash pad',()=>{
+  demolitionCase(256,159);game.action('grenade');step(1.6);
+  ignite(game,STORE.exit.x,STORE.exit.y);
+  return game.fires.size>1 && !game.fires.has(bayIndex(STORE.exit.x,STORE.exit.y));
+});
 </script>
+<script src="action-tests.js"></script>
+<script src="combat-tests.js"></script>

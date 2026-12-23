@@ -64,6 +64,7 @@ function shadow(g,x,z,w,d) {
   const o=sign(g,shade,x,.009,z,w,d);o.rotation.x=-Math.PI/2;return o;
 }
 // Batch repeated fixtures and stock by material to keep draw calls independent of shelf length.
+const bayParts=new Map();
 function batch(root) {
   root.updateWorldMatrix(true,true);
   const inv=root.matrixWorld.clone().invert(), sets=new Map();
@@ -77,7 +78,13 @@ function batch(root) {
     if(parts.length<2) continue;
     const first=parts[0], inst=new T.InstancedMesh(first.geometry,first.material,parts.length);
     parts.forEach((o,i)=>{
-      inst.setMatrixAt(i,new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+      const matrix=new T.Matrix4().multiplyMatrices(inv,o.matrixWorld);
+      inst.setMatrixAt(i,matrix);
+      if(o.userData.bay) {
+        const key=o.userData.bay;
+        if(!bayParts.has(key)) bayParts.set(key,[]);
+        bayParts.get(key).push({inst,i,matrix});
+      }
       o.removeFromParent();
     });
     root.add(inst);
@@ -113,7 +120,7 @@ function makeFloor() {
         refl=textureMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:`uniform sampler2D tDiffuse,tiles;
+    fragmentShader:`uniform sampler2D tDiffuse,tiles,ruinMask;
       varying vec4 refl; varying vec2 ground;
       void main(){
         vec3 floorColor=texture2D(tiles,ground/3.6).rgb;
@@ -126,13 +133,29 @@ function makeFloor() {
         reflection+=texture2D(tDiffuse,uv-vec2(0.,.014)).rgb*.2;
         float light=.80+.04*cos(ground.x*2.09)+.04*cos(ground.y*1.5);
         gl_FragColor=vec4(mix(floorColor*light,reflection,.175),1.);
+        vec2 world=ground*vec2(1.,-1.);
+        vec2 cell=(world+vec2(36.,44.))/3.;
+        float damage=texture2D(ruinMask,(floor(cell)+.5)/vec2(24.,17.)).r;
+        if(damage>.5){
+          // Rough exposed concrete, chipped around the perimeter of each bay.
+          vec2 edge=abs(fract(cell)-.5);
+          float grain=fract(sin(dot(floor(world*86.),vec2(14.79,87.17)))*43251.);
+          vec2 block=world*2.4;
+          vec2 crack=abs(fract(block+.05*grain)-.5);
+          float seam=smoothstep(.44,.5,max(crack.x,crack.y));
+          float lip=smoothstep(.435,.51,max(edge.x,edge.y)+.033*grain);
+          gl_FragColor.rgb=mix(vec3(.105,.117,.132)*(.72+.5*grain-.53*seam),floorColor,.38*lip);
+        }
+        if(abs(world.x)>36.4 || world.y< -43.45 || world.y>6.42)
+          gl_FragColor.rgb=vec3(.13,.155,.19);
         #include <colorspace_fragment>
       }`
   };
   const floor=new Reflector(new T.PlaneGeometry(80,92),{shader,textureWidth:512,textureHeight:288,multisample:0});
   floor.rotation.x=-Math.PI/2;scene.add(floor);
+  return floor;
 }
-makeFloor();
+const shopFloor=makeFloor();
 const room=group(scene);
 function architecture() {
   box(room,0x92979b,0,6.45,-18,75,.18,53);
@@ -192,9 +215,9 @@ function architecture() {
   });
   box(room,dark,0,1.19,-43.4,74,2.38,.74);
   for(let i=-36;i<36;i++) {
-    sign(room,cold,i+.5,1.2,-43.01,.945,2.02);
-    box(room,led,i+.04,1.2,-42.99,.017,2.03,.02);
-    box(room,dark,i+.91,1.12,-42.97,.036,.66,.05);
+    sign(room,cold,i+.5,1.2,-43.01,.945,2.02).userData.bay='cold:'+i;
+    box(room,led,i+.04,1.2,-42.99,.017,2.03,.02).userData.bay='cold:'+i;
+    box(room,dark,i+.91,1.12,-42.97,.036,.66,.05).userData.bay='cold:'+i;
     box(room,steel,i+.5,2.31,-42.98,1,.12,.08);
   }
 }
@@ -218,7 +241,7 @@ const header=print(1536,320,(c,w,h)=>{
     c.beginPath();c.roundRect(-13,40,26,76,12);c.fill();
   }
 },true);
-const feature=group(room,0,4.02,-13);
+const feature=group(scene,wx(signZone.x),4.02,wz(signZone.y));
 box(feature,0x19314b,0,0,0,6.83,1.45,.11);
 for(const side of [-1,1]) {
   sign(feature,header,0,0,side*.061,6.79,1.41,side<0?Math.PI:0);
@@ -534,7 +557,8 @@ function display(f) {
   batch(g);
 }
 function produce(f) {
-  const g=group(room,wx(f.x),0,wz(f.y));
+  const g=group(scene,wx(f.x),0,wz(f.y));
+  racks.push({g,f});
   shadow(g,0,0,6.7,2.2);
   box(g,0x332421,0,.38,0,4.63,.76,1.1);
   for(let j=0;j<5;j++) box(g,0x895637,0,.1+j*.14,.552,4.61,.128,.026);
@@ -550,7 +574,8 @@ function produce(f) {
   }
 }
 function checkout(f) {
-  const g=group(room,wx(f.x),0,wz(f.y));
+  const g=group(scene,wx(f.x),0,wz(f.y));
+  racks.push({g,f});
   shadow(g,0,0,4,2.7);
   cyl(g,steel,.94,1.88,.56,.034,3.76);
   const marker=print(256,320,(c,w,h)=>{
@@ -570,7 +595,12 @@ function checkout(f) {
   box(g,blue,0,1.46,-.05,.57,.31,.02);
   box(g,0x484749,.85,1.08,.1,.22,.2,.22);
 }
-STORE.fixtures.forEach((f,i)=>({rack,produce,checkout,display}[f.kind])(f,i));
+STORE.fixtures.forEach((f,i)=>{
+  ({rack,produce,checkout,display}[f.kind])(f,i);
+  const entry=racks.at(-1);
+  if(f.kind==='produce' || f.kind==='checkout') batch(entry.g);
+  entry.originalScale=entry.g.scale.clone();
+});
 for(const s of STORE.spills) {
   const wet=new T.MeshStandardMaterial({color:0x96b6cb,transparent:true,opacity:.6,roughness:.09});
   oval(room,wet,wx(s.x),.004,wz(s.y),.74,.006,.62);
@@ -635,10 +665,10 @@ for(let j=-27;j<27;j++) {
   box(frontage,dark,x-.65,1.34,0,.066,2.68,.09);
   box(frontage,dark,x,2.64,0,1.35,.09,.09);
   box(frontage,dark,x,.06,0,1.35,.12,.09);
-  sign(frontage,glass,x,1.36,-.05,1.27,2.46,Math.PI);
-  box(frontage,steel,x,.83,-.08,1.33,.075,.075);
+  sign(frontage,glass,x,1.36,-.05,1.27,2.46,Math.PI).userData.bay='door:'+j;
+  box(frontage,steel,x,.83,-.08,1.33,.075,.075).userData.bay='door:'+j;
   if(j>=-2 && j<2) {
-    box(frontage,blue,x,1.39,-.07,1.26,.18,.03);
+    box(frontage,blue,x,1.39,-.07,1.26,.18,.03).userData.bay='door:'+j;
     box(frontage,steel,x,.13,-.08,1.33,.2,.06);
   } else {
     cyl(frontage,0xffbd12,x,.45,-.21,.072,.9);
@@ -651,7 +681,7 @@ for(const side of [-1,1]) {
   wall.rotation.y=-side*Math.PI/2;
   for(let row=0;row<6;row++) for(let j=0;j<249;j++) {
     const x=-24.9+j*.2;
-    sign(wall,packaging[(row*3+Math.floor(j/6))%8],x,.32+row*.35,0,.195,.278);
+    sign(wall,packaging[(row*3+Math.floor(j/6))%8],x,.32+row*.35,0,.195,.278).userData.bay='side'+side+':'+Math.floor(x*side+25);
   }
 }
 batch(wallGoods);

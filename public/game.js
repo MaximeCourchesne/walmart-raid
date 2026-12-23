@@ -78,7 +78,7 @@ function drive(j,target,k,damping,dt,limit) {
   }
 }
 function actor(x,y) {
-  return {...body(x,y,7,6),dx:0,dy:1,fall:0,immune:0,step:0,swing:0,bat:0,boost:0,
+  return {...body(x,y,7,6),dx:0,dy:1,fall:0,immune:0,step:0,swing:0,bat:0,boost:0,block:0,counter:0,
     leanX:0,leanY:0,prevX:0,prevY:0,yaw:0,turn:0,stress:0,stumble:0,stride:0,sway:0,pace:0,flail:0,
     roll:motor(),pitch:motor(),neck:motor(),nod:motor(),bounce:motor(),
     arms:[-1,1].map(side=>({side,swing:motor(),spread:motor(),curl:motor()}))};
@@ -87,8 +87,8 @@ const merchandise=o=>!o.tool && !o.cargo;
 const priceOf=cart=>cart.cargo.reduce((sum,o)=>sum+o.price,0);
 
 // Visibility graph around fixture corners. The guard replans as the target moves.
-function clearPath(a,b,padding=7) {
-  return !STORE.fixtures.some(f=>{
+function clearPath(a,b,padding=7,fixtures=STORE.fixtures) {
+  return !fixtures.some(f=>{
     let lo=0,hi=1;
     for(const axis of ['x','y']) {
       const half=(axis==='x'?f.w:f.h)/2+padding;
@@ -110,9 +110,9 @@ for(const f of STORE.fixtures) for(const sx of [-1,1]) for(const sy of [-1,1]) {
   if(v.y<STORE.bottom-7 && clearPath(v,v,7)) corners.push(v);
 }
 const links=corners.map(a=>corners.flatMap((b,i)=>a!==b && clearPath(a,b,8)?[i]:[]));
-function route(from,to) {
-  if(clearPath(from,to)) return to;
-  const dist=corners.map(v=>clearPath(from,v,6)?distance(from,v):Infinity);
+function route(from,to,fixtures=STORE.fixtures) {
+  if(clearPath(from,to,7,fixtures)) return to;
+  const dist=corners.map(v=>clearPath(from,v,6,fixtures)?distance(from,v):Infinity);
   const first=corners.slice(),seen=new Set();
   while(true) {
     let i=-1,best=Infinity;
@@ -122,7 +122,7 @@ function route(from,to) {
     }
     if(i<0) return to;
     const v=corners[i];
-    if(clearPath(v,to,6)) return first[i];
+    if(clearPath(v,to,6,fixtures)) return first[i];
     seen.add(i);
     for(const j of links[i]) {
       const cost=dist[i]+distance(v,corners[j]);
@@ -132,20 +132,73 @@ function route(from,to) {
 }
 class Raid {
   constructor() {
-    this.settings = {wobble:1.4, gravity:460, friction:1, speed:82, push:1, security:true,collisions:true, slow:false};
+    this.settings = {wobble:1.4, gravity:460, friction:1, speed:82, push:1, chaos:true, fire:true, security:true,collisions:true, slow:false};
     this.reset();
   }
   reset() {
     this.player=actor(256,159);
-    this.guard={...actor(256,-76),patrol:0,replan:0,grip:null,alert:0,wind:0,wait:0};
+    this.guards=[[256,-76,0],[-115,-237,5],[629,-237,2]].map(([x,y,patrol],id)=>({
+      ...actor(x,y),id,patrol,replan:0,grip:null,alert:0,wind:0,wait:0
+    }));
+    this.guard=this.guards[0];
+    this.duel=null;
+    this.duelCooldown=0;
     this.tug=null;
     this.items = [];
     this.held = null;
     this.time = 240;
     this.running = false;
     this.cash = 0;
-    this.stats = {falls:0, grabs:0, sales:0, transit:0, hits:0};
+    this.stats = {falls:0, grabs:0, sales:0, transit:0, hits:0, wins:0, losses:0};
     this.events = [];
+    this.fixtures=STORE.fixtures.slice();
+    this.broken=new Map();
+    this.damage=new Map();
+    this.wallsHit=new Set();
+    this.ruins=new Set();
+    this.signFall=null;
+    this.signShattered=false;
+    this.debris=[];this.impacts=[];
+    this.stats.wrecked=0;
+    this.stats.lost=0;
+    this.resetChaos();
+    this.stockStore();
+  }
+  resetChaos() {
+    for(const o of [this.player,...this.guards,...this.items]) o.trapPush=null;
+    this.bots=createBots();this.traps=createTraps();
+    this.chaosHits=0;this.storm=0;this.chaosTime=0;
+    this.lure=null;this.lureCooldown=0;this.shake=0;
+    resetGun(this);
+    resetPowers(this);
+    resetFire(this);
+  }
+  damageFixture(f,power,x,y,dx,dy) {
+    return smashFixture(this,f,power,x,y,dx,dy);
+  }
+  chaosStep(dt) {
+    this.chaosTime+=dt;
+    this.shake=Math.max(0,this.shake-dt);
+    this.lureCooldown=Math.max(0,this.lureCooldown-dt);
+    if(this.lure && (this.lure.time-=dt)<=0) this.lure=null;
+    this.storm=Math.max(0,this.storm-dt);
+    tickGun(this,dt);
+    tickPowers(this,dt);
+    if(!this.duel) tickFire(this,dt);
+    tickTraps(this,dt);
+    tickBots(this,dt);
+    tickDebris(this,dt);
+    if(this.storm) this.chaosHits=0;
+    else if(this.chaosHits>=3) {
+      this.chaosHits=0;
+      this.storm=12;
+      if(this.signFall===null) this.signFall=0;
+      this.notify('LIQUIDATION · Gains ×2 !','alarm');
+      for(const b of this.bots) b.replan=0;
+    }
+    if(this.signFall!==null && this.signFall<3) tickSign(this,dt);
+  }
+  stockStore() {
     for(const f of [...departments,...islands]) f.goods.forEach((name,i)=>this.add(name,f.x+(i-1)*46,f.y,15));
     for(const x of [234,278]) this.add('Apple',x,-174,21);
     this.add('Cart',292,154);
@@ -169,7 +222,7 @@ class Raid {
         const a=Math.atan2(p.dy,p.dx)+i*Math.PI/16;
         const x=p.x+d*Math.cos(a), y=p.y+d*Math.sin(a);
         if(x<STORE.left+r || x>STORE.right-r || y<STORE.top+r || y>STORE.bottom-r || (y>218 && Math.abs(x-256)<52)) continue;
-        if(STORE.fixtures.some(f=>Math.abs(f.x-x)<f.w/2+r && Math.abs(f.y-y)<f.h/2+r)) continue;
+        if(this.fixtures.some(f=>Math.abs(f.x-x)<f.w/2+r && Math.abs(f.y-y)<f.h/2+r)) continue;
         if(this.items.every(o=>distance(o,{x,y})>r+o.radius)) return this.add(name,x,y);
       }
     }
@@ -177,16 +230,23 @@ class Raid {
   nearest(source=this.player,filter=()=>true,reach=20) {
     let best,gap=reach;
     for(const o of this.items) {
-      if(o===this.guard.grip || !filter(o)) continue;
+      if(this.confiscated(o) || !filter(o)) continue;
       const g=distance(source,o)-o.radius;
       if(g<=gap && o.z-source.z<=36) {best=o;gap=g}
     }
     return best;
   }
   notify(text,sound='grab') {this.events.push({text,sound})}
+  confiscated(o) {return this.guards.some(g=>g.grip===o)}
+  alertGuards(seconds) {
+    for(const g of this.guards) {
+      g.alert=Math.max(g.alert,seconds);
+      g.replan=0;
+    }
+  }
   startItem(o) {
     o.start??=this.time;
-    if(merchandise(o)) this.guard.alert=7;
+    if(merchandise(o)) this.alertGuards(7);
     this.stats.grabs++;
   }
   power(o) {
@@ -227,11 +287,25 @@ class Raid {
     const p=this.player;
     if(!this.time || p.fall) return;
     this.running=true;
+    if(key==='duel') return challengeGuard(this);
+    if(this.duel) return duelAction(this,key);
+    if(key==='foam') return sprayFoam(this);
+    if(this.settings.chaos && !this.tug) {
+      if(key==='shoot') return fireGun(this);
+      if(key==='grenade') return throwGrenade(this);
+    }
+    if(key==='lure') {
+      if(!this.settings.chaos || this.lureCooldown) return;
+      this.lure={x:p.x,y:p.y,time:6};this.lureCooldown=14;
+      for(const bot of this.bots) bot.replan=0;
+      this.notify('Leurre actif · Décampe !','alarm');
+      return;
+    }
     if(key==='hit') return this.strike();
     if(this.tug) {
       if(key==='grab' && this.tug.cool<=0) {
         this.tug.meter+=.133;this.tug.cool=.105;
-        const g=this.guard;
+        const g=this.tug.guard;
         p.vx+=(p.x-g.x)*.85;p.vy+=(p.y-g.y)*.85;
       }
       return;
@@ -273,16 +347,26 @@ class Raid {
   }
 
   strike() {
-    const p=this.player,g=this.guard;
+    const p=this.player;
     if(p.swing>0) return;
+    if(this.duel) return duelAction(this,'hit');
     const bat=p.bat>0;
     p.swing=.55;p.armed=bat;
+    if(this.settings.chaos && powerStrike(this)) return;
     p.roll.velocity+=(bat?6:4)*this.settings.wobble;
     p.turn-=(bat?6:3)*this.settings.wobble;
     if(bat) p.bat--;
     this.events.push({sound:'throw'});
     const reach=bat?33:21;
-    if(this.settings.security && !g.fall && distance(p,g)<reach && clearPath(p,g,0)) {
+    let contact=false;
+    if(this.settings.chaos) {
+      hitBots(this,bat);
+      contact=strikeScenery(this,p,reach,bat);
+    }
+    if(this.settings.security) for(const g of this.guards) {
+      if(g.fall || distance(p,g)>=reach || !clearPath(p,g,0,this.fixtures)) continue;
+      contact=true;
+      this.alertGuards(9);
       const d=Math.max(1,distance(p,g)),force=(bat?234:104)*this.settings.push;
       const x=(g.x-p.x)/d,y=(g.y-p.y)/d;
       g.vx=x*force;g.vy=y*force;p.vx-=x*20;p.vy-=y*20;
@@ -293,36 +377,51 @@ class Raid {
     }
     for(const o of this.items) {
       const dx=o.x-p.x,dy=o.y-p.y;
-      if(o===this.held || o===g.grip || o.z>26 || distance(p,o)>reach+o.radius ||
-        dx*p.dx+dy*p.dy<0 || !clearPath(p,o,0)) continue;
+      if(o===this.held || this.confiscated(o) || o.z>26 || distance(p,o)>reach+o.radius ||
+        dx*p.dx+dy*p.dy<0 || !clearPath(p,o,0,this.fixtures)) continue;
+      contact=true;
       const speed=(bat?340:133)*this.settings.push/(1+o.mass*.11);
       o.vx+=speed*p.dx;o.vy+=speed*p.dy;o.vz=speed*.33;o.spin=speed*.06;
     }
+    if(this.settings.chaos && !contact) ruinAt(this,p.x,p.y);
   }
-  knock(a,duration) {
-    const g=this.guard;
-    if(a===g) {
+  knock(a,duration,knockout=false) {
+    if(a.fall>duration) return;
+    if(this.duel && (a===this.player || a===this.duel.guard)) return;
+    if(a!==this.player) {
+      const g=a;
       if(g.grip) {g.grip.vx=g.vx*.5;g.grip.vy=g.vy*.5;g.grip=null}
       g.wind=0;g.wait=duration+.55;
+      if(this.tug?.guard===g) this.tug=null;
     } else {
-      if(this.tug) {g.grip=this.held;this.held=null}
+      if(this.settings.chaos && a.titan && !knockout) return;
+      if(this.tug) {this.tug.guard.grip=this.held;this.held=null;this.tug=null}
       this.release(false);this.stats.falls++;
     }
-    this.tug=null;
     a.fall=duration;a.downTime=duration;a.immune=duration+1.35;
   }
   fall() {
     const p=this.player;
-    if(p.immune>0 || p.z>0) return;
+    if(p.immune>0 || p.z>0 || this.duel) return;
     this.knock(p,.82);
     this.notify('Chute !','hit');
   }
   security(dt,input) {
-    const p=this.player,g=this.guard;
-    if(!this.settings.security) {this.tug=null;g.grip=null;g.wind=0;return}
+    this.duelCooldown=Math.max(0,this.duelCooldown-dt);
+    if(!this.settings.security) {
+      this.tug=null;
+      if(this.duel) endDuel(this);
+      for(const g of this.guards) {g.grip=null;g.wind=0;g.hunting=false}
+      return;
+    }
+    for(const g of this.guards) this.stepGuard(g,dt,input);
+  }
+  stepGuard(g,dt,input) {
+    const p=this.player;
     for(const k of ['alert','replan','wait']) g[k]=Math.max(0,g[k]-dt);
     if(g.fall) {g.vx*=Math.exp(-dt*3.4);g.vy*=Math.exp(-dt*3.4);return}
-    if(this.tug) {
+    if(this.duel) return duelStep(this,g,dt);
+    if(this.tug?.guard===g) {
       const tug=this.tug;
       const d=Math.max(distance(p,g),1),nx=(p.x-g.x)/d,ny=(p.y-g.y)/d;
       const pull=clamp(nx*input.x+ny*input.y,0,1);
@@ -335,6 +434,8 @@ class Raid {
       p.vx-=nx*tension*dt;p.vy-=ny*tension*dt;
       if(tug.meter>=1) {
         p.gripLock=.5;
+        // A second officer on the scene must give the winner a chance to escape.
+        p.immune=Math.max(p.immune,1.2);
         this.knock(g,1.35);
         g.vx=-nx*104;g.vy=-ny*104;
         this.notify('Prise gagnée !');
@@ -359,26 +460,29 @@ class Raid {
       } else if(!hunting) {g.patrol=(g.patrol+1)%patrol.length;g.replan=0}
     }
     if(!g.replan || !g.aim || distance(g,g.aim)<4) {
-      g.aim=route(g,target);g.replan=.24;
+      g.aim=route(g,target,this.fixtures);g.replan=.24;
     }
     const d=Math.max(1,distance(g,g.aim));
     g.dx=(g.aim.x-g.x)/d;g.dy=(g.aim.y-g.y)/d;
-    const speed=g.wind||g.wait?0:g.grip?53:hunting?77:32;
+    // Support officers move in but leave the contested grip to its owner.
+    const backup=this.tug && !g.grip && distance(p,g)<48;
+    const speed=g.wind||g.wait||backup?0:g.grip?53:hunting?[77,83,74][g.id]:32;
     const gain=1-Math.exp(-dt*9);
     g.vx+=(g.dx*speed-g.vx)*gain;g.vy+=(g.dy*speed-g.vy)*gain;
 
-    if(!hunting || g.wait) return;
-    if(cart && distance(g,cart)<26 && cart!==this.held && clearPath(g,cart,0)) {
+    if(!hunting || g.wait || this.tug) {g.wind=0;return}
+    if(cart && distance(g,cart)<26 && cart!==this.held && clearPath(g,cart,0,this.fixtures)) {
       g.grip=this.unload(cart,-1);g.replan=0;g.wind=0;
       this.notify('Vol dans le panier !','hit');return;
     }
-    if(distance(p,g)>26 || p.fall || p.immune || p.z>7 || !clearPath(g,p,0)) {g.wind=0;return}
+    if(distance(p,g)>26 || p.fall || p.immune || p.z>7 || !clearPath(g,p,0,this.fixtures)) {g.wind=0;return}
     if(this.held && merchandise(this.held)) {
-      this.tug={meter:.5,cool:0};g.wind=0;
+      this.tug={guard:g,meter:.5,cool:0};g.wind=0;
       return;
     }
     g.wind+=dt;
     if(g.wind>.45) {
+      g.swing=.55;
       const stolen=this.held?.cargo?.length?this.unload(this.held,-1):null;
       this.knock(p,1.25);
       p.vx=g.dx*95;p.vy=g.dy*95;
@@ -450,6 +554,8 @@ class Raid {
     a.fall=Math.max(0,a.fall-dt);
     a.immune=Math.max(0,a.immune-dt);
     a.swing=Math.max(0,a.swing-dt);
+    a.block=Math.max(0,a.block-dt);
+    a.counter=Math.max(0,a.counter-dt);
     a.boost=Math.max(0,a.boost-dt);
     a.stumble=Math.max(0,a.stumble-dt);
     a.gripLock=Math.max(0,(a.gripLock||0)-dt);
@@ -481,7 +587,7 @@ class Raid {
     const pace=speed*(1+(.03+.057*p.flail)*traction*Math.cos(2*p.step));
     p.vx+=(pace*p.dx+sway*p.dy-p.vx)*gain;
     p.vy+=(pace*p.dy-sway*p.dx-p.vy)*gain;
-    if(moving>95 && STORE.spills.some(s=>distance(s,p)<13)) this.fall();
+    if(moving>95 && STORE.spills.some(s=>distance(s,p)<13 && !damagedFloor(this,s))) this.fall();
   }
   carry(o,a,dt) {
     const reach=o.cargo?21:12, spring=340/(1+o.mass*.06);
@@ -494,7 +600,7 @@ class Raid {
     const recoil=dt*Math.min(.16,o.mass*.009);
     a.vx-=fx*recoil;a.vy-=fy*recoil;
     if(tension) {
-      const g=this.guard;
+      const g=this.tug.guard;
       o.vx+=((g.x+g.dx*12-o.x)*spring+(g.vx-o.vx)*21)*dt;
       o.vy+=((g.y+g.dy*12-o.y)*spring+(g.vy-o.vy)*21)*dt;
     }
@@ -511,20 +617,21 @@ class Raid {
   sell() {
     const e=STORE.exit;
     this.items=this.items.filter(o=>{
-      if(o.tool || o===this.guard.grip || (this.tug && o===this.held) ||
+      if(o.destroyed) return false;
+      if(o.tool || this.confiscated(o) || (this.tug && o===this.held) ||
          Math.abs(o.x-e.x)>e.w/2 || Math.abs(o.y-e.y)>e.h/2 || o.z>15.5) return true;
       if(o.cargo && !o.cargo.length) return true;
       const sold=o.cargo||[o];
       const value=sold.reduce((sum,item)=>sum+item.price,0);
-      this.cash+=value;
-      this.guard.alert=0;
-      this.guard.wind=0;
+      const reward=this.storm?value*2:value;
+      this.cash+=reward;
+      for(const g of this.guards) {g.alert=0;g.wind=0}
       for(const item of sold) {
         this.stats.sales++;
         this.stats.transit+=(item.start??this.time)-this.time;
         if(o.cargo) o.mass-=item.mass;
       }
-      this.notify('+'+value+' $','sale');
+      this.notify('+'+reward+' $','sale');
       if(o.cargo) {o.cargo=[];return true}
       if(o===this.held) this.held=null;
       return false;
@@ -537,11 +644,18 @@ class Raid {
     o.cool=.25;
     this.stats.hits++;
     if(o===this.player && speed>117) this.fall();
-    if(o===this.guard && speed>75 && !o.immune) this.knock(o,1.3);
+    if(this.guards.includes(o) && speed>75 && !o.immune) this.knock(o,1.3);
     if(o.cargo?.length && speed>93) {
       const loose=this.unload(o,-1);
       loose.vx*=-.6;loose.vy*=-.6;loose.vz=55;
       this.notify('Le panier perd un objet','hit');
+    }
+    if(this.settings.chaos && o.name && speed>(o.cargo?138:Math.min(167,o.fragile??140))) {
+      o.cracks=(o.cracks||0)+1;
+      if(o.cracks>=2) {
+        destroyItem(this,o);
+        return;
+      }
     }
     if(speed>o.fragile && o.price>1) {
       const loss=Math.ceil(o.price*.25);
@@ -551,9 +665,10 @@ class Raid {
   }
   walls(o) {
     const r=o.radius, s=STORE;
-    const resolve=(nx,ny,depth)=>{
-      o.x+=nx*depth; o.y+=ny*depth;
+    const resolve=(nx,ny,depth,f=null)=>{
       const speed=-(o.vx*nx+o.vy*ny);
+      if(this.settings.chaos && speed>58 && breakContact(this,o,f,nx,ny,speed)) return;
+      o.x+=nx*depth; o.y+=ny*depth;
       if(speed<=0) return;
       this.impact(o,speed);
       const force=speed*(o===this.player?1.08:1.48);
@@ -563,30 +678,44 @@ class Raid {
     if(o.x>s.right-r) resolve(-1,0,o.x-s.right+r);
     if(o.y<s.top+r) resolve(0,1,s.top+r-o.y);
     if(o.y>s.bottom-r) resolve(0,-1,o.y-s.bottom+r);
-    for(const f of s.fixtures) {
+    for(const f of this.fixtures) {
       if(o.z>=s.surface[f.kind] || Math.abs(o.x-f.x)>f.w/2+r || Math.abs(o.y-f.y)>f.h/2+r) continue;
       const dx=o.x-f.x, dy=o.y-f.y;
       const x=dx-clamp(dx,-f.w/2,f.w/2), y=dy-clamp(dy,-f.h/2,f.h/2);
       const d=Math.hypot(x,y);
-      if(d<r && d>0) resolve(x/d,y/d,r-d);
+      if(d<r && d>0) resolve(x/d,y/d,r-d,f);
       if(d===0) {
         const xDepth=f.w/2-Math.abs(dx), yDepth=f.h/2-Math.abs(dy);
-        if(xDepth<yDepth) resolve(Math.sign(dx)||1,0,r+xDepth);
-        else resolve(0,Math.sign(dy)||1,r+yDepth);
+        if(xDepth<yDepth) resolve(Math.sign(dx)||1,0,r+xDepth,f);
+        else resolve(0,Math.sign(dy)||1,r+yDepth,f);
       }
     }
   }
   bump(a,b) {
     // A pushed cart still collides with the guard, other carts and loose props.
-    if(a===this.guard.grip || b===this.guard.grip) return;
-    if((a===this.held || b===this.held) && (!this.held.cargo || a===this.player)) return;
-    if(b.z-a.z>(a===this.guard || a===this.player?28:14) || a.z-b.z>14) return;
     if(Math.abs(a.x-b.x)>a.radius+b.radius || Math.abs(a.y-b.y)>a.radius+b.radius) return;
+    if(this.confiscated(a) || this.confiscated(b)) return;
+    if((a===this.held || b===this.held) && (!this.held.cargo || a===this.player)) return;
+    if(b.z-a.z>(a.name?14:28) || a.z-b.z>14) return;
     const d=distance(a,b), overlap=a.radius+b.radius-d;
     if(overlap<=0) return;
     const x=d?(a.x-b.x)/d:1, y=d?(a.y-b.y)/d:0;
     const w=b.mass/(a.mass+b.mass);
     const speed=Math.max(0,(b.vx-a.vx)*x+(b.vy-a.vy)*y);
+    if(this.settings.chaos && !this.duel && a===this.player && !a.fall && speed>105) {
+      if(this.guards.includes(b) && !b.immune) {
+        this.knock(b,1.25);
+        this.alertGuards(8);
+        this.notify('Charge !','hit');
+        this.chaosHits++;
+      }
+      if(b.name || this.guards.includes(b)) {
+        const kick=speed*1.34*this.settings.push;
+        b.vx-=x*kick;b.vy-=y*kick;
+        if(b.name && !b.cargo) b.vz=54;
+        a.stumble=.22;
+      }
+    }
     const impulse=speed*(1+.45*this.settings.push);
     a.x+=x*overlap*w; a.y+=y*overlap*w;
     b.x-=x*overlap*(1-w); b.y-=y*overlap*(1-w);
@@ -602,25 +731,27 @@ class Raid {
     if(input.x || input.y) this.running=true;
     if(!this.running || !this.time) return;
     this.time=Math.max(0,this.time-dt);
-    const g=this.guard;
-    this.balance(p,dt);this.balance(g,dt);
+    this.balance(p,dt);
+    for(const g of this.guards) this.balance(g,dt);
     this.move(dt,input);
     this.security(dt,input);
-    const bodies=this.settings.security?[p,g,...this.items]:[p,...this.items];
+    if(cfg.chaos) this.chaosStep(dt);
+    const bodies=this.settings.security?[p,...this.guards,...this.items]:[p,...this.items];
     for(const o of bodies) {
       o.cool-=dt;
-      if(o===this.held || o===g.grip) {
-        this.carry(o,o===g.grip?g:p,dt);
+      const carrier=o===this.held?p:this.guards.find(g=>g.grip===o);
+      if(carrier) {
+        this.carry(o,carrier,dt);
       } else {
         let floor=0;
-        for(const f of STORE.fixtures) {
+        for(const f of this.fixtures) {
           const height=STORE.surface[f.kind];
           if(o.z<height || Math.abs(o.x-f.x)>f.w/2+o.radius || Math.abs(o.y-f.y)>f.h/2+o.radius) continue;
           const dx=Math.max(0,Math.abs(o.x-f.x)-f.w/2);
           const dy=Math.max(0,Math.abs(o.y-f.y)-f.h/2);
           if(dx*dx+dy*dy<o.radius**2) floor=height;
         }
-        if(o!==p && o!==g) {
+        if(o.name) {
           if(o.bank.angle || o.bank.velocity) drive(o.bank,0,190,18,dt,.55);
           o.spin*=Math.exp(-dt*(o.z>floor?.5:5));
           const drag=Math.exp(-dt*(o.z>floor?.45:o.drag*cfg.friction));
@@ -630,12 +761,13 @@ class Raid {
         o.z+=o.vz*dt;
         if(o.z<=floor) {
           if(o===p && o.vz < -45) {
+            if(cfg.chaos && !this.duel) landPowers(this);
             p.bounce.velocity=-Math.min(3.6,-o.vz*.033);
             p.pitch.velocity+=4.2*cfg.wobble;
             p.roll.velocity+=Math.cos(p.step)*3.2*cfg.wobble;
           }
           o.z=floor;
-          o.vz=o!==p && o!==g && o.vz<-25 ? -o.vz*(o.name==='Ball'?.76:.25) : 0;
+          o.vz=o.name && o.vz<-25 ? -o.vz*(o.name==='Ball'?.76:.25) : 0;
         }
       }
       if(o.name) o.yaw+=o.spin*dt;

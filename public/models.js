@@ -264,7 +264,7 @@ function character(security=false) {
     grip.applyQuaternion(elbow.quaternion.copy(arm.quaternion).invert());
     elbow.quaternion.setFromUnitVectors(down,grip.normalize());
   }
-  return (p,held,t,dt,enabled=true)=>{
+  return (p,held,t,dt,enabled=true,boxing=false)=>{
     root.visible=contact.visible=enabled;
     for(const foot of feet) foot.visible=enabled;
     if(!enabled) return;
@@ -277,7 +277,7 @@ function character(security=false) {
     const right=Math.cos(p.yaw),front=Math.sin(p.yaw);
     const run=clamp((p.pace-1.6)/3,0,1);
     const bob=p.bounce.angle-walk*(.075+.031*run-.038*run*Math.cos(phase*2))-.075*air-.023*idle;
-    bat.visible=p.bat>0 || !!(p.armed && p.swing);
+    bat.visible=!boxing && (p.bat>0 || !!(p.armed && p.swing));
     root.rotation.y=p.yaw;
     root.position.set(wx(p.x)+right*sway,p.z*unit+(p.fall?0:bob),wz(p.y)-front*sway);
     contact.position.set(wx(p.x),.009,wz(p.y));
@@ -310,6 +310,14 @@ function character(security=false) {
     }
     for(const {s,arm,elbow} of arms) {
       const hit=s===1?attack:0;
+      if(boxing && !p.fall) {
+        // Tuck both gloves in to parry and extend the rear arm for a straight.
+        const guard=p.block?1:0, wind=s===1?(p.wind||0):0;
+        arm.rotation.set(-.78-.46*guard-.77*hit+.52*wind,
+          s*(.15+guard*.26)-hit*.21,s*(.23+.41*wind),'ZXY');
+        elbow.rotation.set(-1.92+hit*1.86-.16*guard,-s*.19,-s*.17);
+        continue;
+      }
       if(held?.name && !p.fall && hit<.05) {
         reachFor(arm,elbow,s,held);
         continue;
@@ -332,7 +340,7 @@ function character(security=false) {
     } else rag=null;
   };
 }
-const animatePlayer=character(),animateGuard=character(true);
+const animatePlayer=character(),animateGuards=Array.from({length:3},()=>character(true));
 const screen=print(1024,576,(c,w,h)=>{
   const grad=c.createLinearGradient(0,0,w,h);
   grad.addColorStop(0,'#111624');grad.addColorStop(.48,'#273842');grad.addColorStop(1,'#0f1418');
