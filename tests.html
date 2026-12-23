@@ -1,0 +1,209 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Solo simulation checks</title>
+<pre id="report"></pre>
+<script src="public/game.js"></script>
+<script>
+const out = document.querySelector('#report');
+function check(name,fn) {
+  try {
+    if(!fn()) throw new Error('condition failed');
+    out.textContent+='PASS '+name+'\n';
+  } catch(err) { out.textContent+='FAIL '+name+' '+err+'\n' }
+}
+const game=new Raid();
+const stockCount=game.items.length;
+game.settings.security=false;
+function setupTV(){
+  game.reset();
+  game.add('TV',235,159);
+  game.action('grab');
+}
+function step(seconds,x=0,y=0,run=false) {
+  for(let i=0;i<Math.round(120*seconds);i++) game.tick(1/120,{x,y,run});
+}
+check('Timer waits for movement',()=>{
+  step(3);
+  return game.time===240;
+});
+check('Grab TV, carry it south, score only at pad and only once',()=>{
+  setupTV();
+  if(game.held?.name!=='TV' || game.cash) return false;
+  step(.6,0,1);
+  if(game.cash) return false;
+  step(1,0,1);
+  step(2);
+  return game.cash===450 && game.items.length===stockCount && game.stats.sales===1 && !game.held;
+});
+check('Reset and spawn',()=>{
+  game.reset();
+  const cart=game.spawn('Cart');
+  return cart.mass===16 && game.items.length===stockCount+1 && game.cash===0 && game.time===240;
+});
+check('Drop and re-grab',()=>{
+  game.reset();
+  setupTV();step(.5);
+  game.action('grab');step(.5);
+  if(game.held || game.cash) return false;
+  game.action('grab');
+  return game.held?.name==='TV';
+});
+check('Throw into cash out',()=>{
+  step(.25,0,1);game.action('throw');step(2);
+  return !game.held && game.cash===450;
+});
+check('Hitting a wall damages a fragile item',()=>{
+  game.reset();
+  const tv=game.items[0];
+  tv.x=STORE.left+15;tv.y=145;tv.z=0;tv.vx=-180;game.running=true;
+  step(.15);
+  return tv.price<450 && tv.x>=STORE.left+12;
+});
+check('Sprint, slip, recover and jump',()=>{
+  game.reset();
+  Object.assign(game.player,{x:58,y:159});
+  step(.32,1,0,true);
+  if(!game.player.fall) return false;
+  step(1);
+  game.action('jump'); step(.15);
+  if(!game.player.z) return false;
+  step(1);
+  return !game.player.fall && game.player.z===0;
+});
+check('Rack stops movement',()=>{
+  game.reset();Object.assign(game.player,{x:-48,y:134});
+  step(1,0,-1);
+  const rack=STORE.fixtures.find(f=>f.x===-57 && f.y===90);
+  return Math.abs(game.player.y-(rack.y+rack.h/2+game.player.radius))<.1;
+});
+check('Round expires and stops accepting input',()=>{
+  step(241);
+  const x=game.player.x;
+  step(2,1); game.action('jump');
+  return !game.time && x===game.player.x && !game.player.vz;
+});
+check('Heavier loot slows down the carrier',()=>{
+  function travel(mass) {
+    game.reset();
+    setupTV();
+    game.held.mass=mass;
+    step(.55,0,1);
+    return game.player.y-159;
+  }
+  return travel(2)>travel(16)*1.5;
+});
+check('An airborne parcel clears the edge and lands on the produce display',()=>{
+  game.reset();
+  const parcel=game.add('Parcel',256,-150);
+  Object.assign(parcel,{x:256,y:-150,z:34,vy:-80});
+  game.running=true;
+  step(.55);
+  return parcel.y<-164 && parcel.z===STORE.surface.produce;
+});
+check('A crowded round keeps all bodies in bounds',()=>{
+  game.reset();
+  for(const name of Object.keys(STORE.catalog)) game.spawn(name);
+  for(let i=0;i<400;i++) {
+    if(i%3===0) game.action(game.held?'throw':'grab');
+    if(i%7===0) game.action('jump');
+    step(.25,Math.sign(Math.cos(i*.31)),Math.sign(Math.sin(i*.57)),true);
+    for(const {x,y,z,radius:r} of [game.player,...game.items]) {
+      if(!(x>=STORE.left+r && x<=STORE.right-r && y>=STORE.top+r && y<=STORE.bottom-r)) return false;
+      if(STORE.fixtures.some(f=>z<STORE.surface[f.kind] && Math.abs(f.x-x)<f.w/2 && Math.abs(f.y-y)<f.h/2)) return false;
+    }
+  }
+  return true;
+});
+check('Items start on corresponding displays',()=>{
+  game.reset();
+  return departments.every(f=>f.goods.every((name,i)=>game.items.some(o=>
+    o.name===name && o.z===STORE.surface.display && o.y===f.y && o.x===f.x+(i-1)*46)));
+});
+check('Push cart to jewelry, load, bank and keep the empty cart',()=>{
+  game.reset();
+  Object.assign(game.player,{x:292,y:178,dy:-1});
+  game.action('grab');
+  const cart=game.held;
+  step(.5);step(1.3,0,-1);step(.9,1);
+  game.action('basket');
+  if(cart.cargo[0]?.name!=='Watch'||game.cash||cart.mass!==17) return false;
+  step(1.2,-1);step(2.2,0,1,true);step(.6);
+  return game.cash===540 && game.stats.sales===1 && cart.mass===16 && !cart.cargo.length;
+});
+check('Cart capacity, unload and spill',()=>{
+  game.reset();
+  const cart=game.items.find(o=>o.cargo);
+  Object.assign(game.player,{x:270,y:160});
+  for(let i=0;i<5;i++){
+    game.held=game.add('Ring',259,155);
+    game.action('basket');
+  }
+  if(!game.held || cart.cargo.length!==4) return false;
+  game.action('grab');game.action('basket');
+  if(!game.held || cart.cargo.length!==3) return false;
+  game.impact(cart,115);
+  return cart.cargo.length===2 && cart.mass===18 && !game.cash;
+});
+check('Loaded cart scores several items exactly once',()=>{
+  game.reset();
+  const cart=game.items.find(o=>o.cargo);
+  Object.assign(game.player,{x:270,y:160});
+  for(const name of ['Watch','Ring','Bear']) {
+    game.held=game.add(name,268,159);
+    game.action('basket');
+  }
+  Object.assign(cart,{x:256,y:249});
+  step(.5);
+  return game.stats.sales===3 && game.cash===1540 && !cart.cargo.length;
+});
+function confrontation(){
+  game.settings.security=true;
+  game.reset();
+  Object.assign(game.player,{x:168,y:116});
+  game.action('grab');
+  step(3);
+}
+check('Guard navigates around counter, wins tug, stuns and returns TV',()=>{
+  confrontation();
+  if(!game.tug) return false;
+  step(1.7);
+  const tv=game.guard.grip;
+  if(tv?.name!=='TV'||game.held||!game.player.fall) return false;
+  step(10);
+  return !game.guard.grip && distance(tv,tv.home)<1 && !game.cash && !game.player.fall;
+});
+check('Pulling and tapping E wins a contested grip',()=>{
+  confrontation();
+  for(let i=0;i<6;i++) {game.action('grab');step(.14,-1)}
+  return !game.tug && game.held?.name==='TV' && game.guard.fall>0;
+});
+check('Bat knocks back guard with cooldown, then guard recovers',()=>{
+  game.reset();
+  Object.assign(game.player,{x:122,y:-20,dy:-1});
+  game.action('grab');
+  Object.assign(game.guard,{x:122,y:2});
+  game.action('hit');game.action('hit');
+  if(game.player.bat!==4 || !game.guard.fall || game.guard.vy<150) return false;
+  step(3);
+  return !game.guard.fall;
+});
+check('Guard stuns the driver and takes an item from the cart',()=>{
+  game.reset();
+  const cart=game.items.find(o=>o.cargo);
+  Object.assign(game.player,{x:270,y:157,dx:1,dy:0});
+  game.held=game.add('Ring',268,159);
+  game.action('basket');
+  game.action('grab');
+  Object.assign(game.guard,{x:250,y:157});
+  step(.6);
+  return game.player.fall>0 && !game.held && !cart.cargo.length && game.guard.grip?.name==='Ring';
+});
+check('Drink boosts speed temporarily',()=>{
+  game.reset();
+  Object.assign(game.player,{x:180,y:226});
+  game.action('grab');
+  if(!game.player.boost) return false;
+  step(15);
+  return !game.player.boost;
+});
+</script>

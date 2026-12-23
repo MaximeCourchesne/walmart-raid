@@ -1,41 +1,75 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Walmart Raid</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2rem;
-      background: #14181f;
-      color: #fff;
-      font-family: system-ui, sans-serif;
-      text-align: center;
-    }
-    h1 { margin: 0; font-size: clamp(2.5rem, 10vw, 5rem); }
-    button {
-      padding: 0.8rem 3rem;
-      border: 0;
-      border-radius: 0.5rem;
-      background: #ffc220;
-      color: #14181f;
-      font: inherit;
-      font-size: 1.5rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    button:hover { background: #ffd45c; }
-  </style>
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+  <title>Walmart Raid · Solo</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Walmart Raid</h1>
-  <!-- Not wired up yet: the game does not exist. -->
-  <button type="button" id="play">Play</button>
+  <main>
+    <canvas id="game" aria-label="Walmart Raid. Get loot to the green cash out zone. Move to start."></canvas>
+    <div class="score glass">
+      <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 12h1m12 0h1"/></svg>
+      <b id="cash">$0</b><span></span>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M10 2h4m-2 7v4l3 2M18 7l2-2"/></svg>
+      <b id="clock">4:00</b>
+    </div>
+    <nav>
+      <button class="glass" id="lab" title="Labo solo (L)"><svg viewBox="0 0 24 24"><path d="M8 3h8m-6 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>Labo solo</button>
+      <button class="glass" id="sound" title="Son (M)" aria-label="Son"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
+      <button class="glass" id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 6v12m8-12v12" stroke-width="4"/></svg></button>
+    </nav>
+    <div id="markers"></div>
+    <div id="guard" class="tag" hidden></div>
+    <canvas id="radar" class="glass" width="848" height="543" title="Plan du magasin (Tab)"></canvas>
+    <div id="gear"></div>
+    <div id="tug" class="glass" hidden>Résiste ! Appuie plusieurs fois sur E et recule
+      <progress max="1" value=".5"></progress>
+    </div>
+    <div id="exit" class="tag"><i>↑</i><span>Cash out</span></div>
+    <div id="event" role="status"></div>
+    <div class="keysBar glass">
+      <kbd>WASD</kbd> Bouger <kbd>Shift</kbd> Courir <kbd>E</kbd> <span id="verb">Prendre</span> <kbd>F</kbd> Lancer <kbd>B</kbd> Panier <kbd>R</kbd> Frapper <kbd>Tab</kbd> Plan
+    </div>
+    <div id="touch">
+      <div id="stick"><i></i></div>
+      <div><button data-do="jump">Saut</button><button data-do="throw">Lancer</button><button data-do="basket">Panier</button><button data-do="hit">Frapper</button><button id="grab" data-do="grab">Prendre</button></div>
+    </div>
+  </main>
+  <dialog id="menu">
+    <h1>Pause</h1>
+    <p id="result"></p>
+    <p>Rapporte les objets à la <strong>caisse verte</strong>. La batte du rayon Sports donne cinq coups puissants. Les boissons près des caisses accélèrent tes déplacements.</p>
+    <p><strong>E</strong> pour saisir un panier. Pousse-le près d’un article et appuie sur <strong>B</strong> pour charger. À mains libres, B retire le dernier article. Un choc peut en éjecter un.</p>
+    <p>Le point rouge indique le garde. S’il saisit ton butin, appuie plusieurs fois sur <strong>E</strong> en reculant, ou frappe avec <strong>R</strong>.</p>
+    <p class="keys">Flèches / WASD · Maj pour courir · Espace pour sauter · F pour lancer · Glisser pour pivoter · Molette pour zoomer · C pour recentrer</p>
+    <div class="actions"><button id="restart">Rejouer</button><button id="resume">Reprendre</button></div>
+  </dialog>
+  <dialog id="settings">
+    <h1>Labo solo</h1>
+    <p id="stats"></p>
+    <div class="actions"><select id="catalog" aria-label="Objet"></select><button id="spawn">Ajouter</button></div>
+    <fieldset>
+      <legend id="target"></legend>
+      <label>Poids (kg)<input type="number" id="mass" min="1" max="40"></label>
+      <label>Valeur ($)<input type="number" id="price" min="1" max="9999"></label>
+    </fieldset>
+    <div id="sliders"></div>
+    <div class="checks">
+      <label><input id="security" type="checkbox"> Garde</label>
+      <label><input id="collisions" type="checkbox"> Collisions</label>
+      <label><input id="slow" type="checkbox"> Ralenti</label>
+      <label><input id="debug" type="checkbox"> Volumes</label>
+    </div>
+    <div class="actions"><button id="reset">Rejouer</button><button id="done">Reprendre</button></div>
+  </dialog>
+  <script src="game.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/Reflector.js"></script>
+  <script src="store.js"></script>
+  <script src="models.js"></script>
+  <script src="view.js"></script>
+  <script src="main.js"></script>
 </body>
 </html>
