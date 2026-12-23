@@ -206,4 +206,96 @@ check('Drink boosts speed temporarily',()=>{
   step(15);
   return !game.player.boost;
 });
+function openAisle() {
+  game.settings.security=false;
+  game.reset();
+  Object.assign(game.player,{x:145,y:133});
+  return game.player;
+}
+check('A steady run keeps shoulders level at cruising speed',()=>{
+  const p=openAisle();
+  step(.8,1);
+  let lean=0;
+  for(let i=0;i<90;i++) {
+    step(1/120,1);
+    lean=Math.max(lean,Math.abs(p.roll.angle));
+  }
+  return lean<.25 && p.vx>70 && !p.fall;
+});
+check('At maximum instability a run shifts weight onto both legs, then settles',()=>{
+  const initial=game.settings.wobble;
+  game.settings.wobble=2;
+  const p=openAisle();
+  let low=0,high=0,spread=0;
+  for(let i=0;i<180;i++) {
+    step(1/120,1);
+    low=Math.min(low,p.roll.angle); high=Math.max(high,p.roll.angle);
+    spread=Math.max(spread,p.arms[0].spread.angle);
+  }
+  step(2.5);
+  game.settings.wobble=initial;
+  return low<-.45 && high>.45 && spread>1 && !p.fall &&
+    Math.abs(p.roll.angle)<.02 && Math.abs(p.pitch.angle-.045)<.02;
+});
+check('The instability slider changes real stopping distance',()=>{
+  const initial=game.settings.wobble;
+  function drift(wobble) {
+    const p=openAisle();
+    game.settings.wobble=wobble;
+    step(.7,1,0,true);
+    const start=p.x;
+    step(1);
+    return p.x-start;
+  }
+  const stable=drift(0), normal=drift(initial), wild=drift(2);
+  game.settings.wobble=initial;
+  return normal>stable*1.7 && wild>normal && wild<35;
+});
+check('Rapid sprint reversals cause a stumble, a fall and recovery',()=>{
+  const p=openAisle();
+  let stumbled=false;
+  for(let i=0;i<8 && !p.fall;i++) {
+    step(.4,i%2?1:-1,0,true);
+    stumbled ||= p.stumble>0;
+  }
+  if(!stumbled || !p.fall) return false;
+  step(2);
+  const x=p.x;
+  step(.5,1);
+  return !p.fall && p.x>x+20;
+});
+check('A held TV banks on turns and returns upright after a drop',()=>{
+  setupTV();
+  const tv=game.held;
+  let bank=0;
+  for(let i=0;i<60;i++) {
+    step(1/120,1);
+    bank=Math.max(bank,Math.abs(tv.bank.angle));
+  }
+  game.action('grab');step(1);
+  return bank>.15 && Math.abs(tv.bank.angle)<.005;
+});
+check('The long aisles have room for a cart and connect to the guard route',()=>{
+  const clearance=STORE.catalog.Cart.radius;
+  const long=aisles.filter(f=>f.h>100);
+  if(long.length!==26) return false;
+  for(const f of long) {
+    const goal={x:f.x+38,y:f.y};
+    if(!clearPath({x:goal.x,y:f.y-f.h/2},{x:goal.x,y:f.y+f.h/2},clearance)) return false;
+    let node={x:256,y:159};
+    for(let i=0;i<40 && node!==goal;i++) {
+      const next=route(node,goal);
+      if(!clearPath(node,next,6)) return false;
+      node=next;
+    }
+    if(node!==goal) return false;
+  }
+  return true;
+});
+check('No store fixture extends outside the playable space or overlaps another fixture',()=>{
+  return STORE.fixtures.every(a=>a.x-a.w/2>=STORE.left && a.x+a.w/2<=STORE.right &&
+    a.y-a.h/2>=STORE.top && a.y+a.h/2<=STORE.bottom &&
+    STORE.fixtures.every(b=>a===b || Math.abs(a.x-b.x)>=(a.w+b.w)/2 ||
+      Math.abs(a.y-b.y)>=(a.h+b.h)/2));
+});
 </script>

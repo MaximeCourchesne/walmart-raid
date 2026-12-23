@@ -9,14 +9,38 @@ const departments=[
 ].map(([title,color,goods],id)=>({
   title,color,goods,id,x:id%2?390:122,y:90-Math.floor(id/2)*132,w:132,h:20,kind:'display'
 }));
+// Long runs of shelving leave open cross-aisles at the front,
+// between departments, and along the refrigerated back wall.
+const grocery=['Céréales','Biscuits','Collations','Pâtes','Conserves','Épicerie','Café',
+  'Jus','Boissons','Eau','Thé','Petit déjeuner','Desserts','Boulangerie'];
+const aisles=grocery.map((category,i)=>({
+  x:256+(i<7?-1:1)*(84+(i%7)*84),y:-394,w:24,h:208,category,kind:'rack'
+}));
+for(const side of [-1,1]) {
+  for(const y of [-138,58]) for(let i=0;i<3;i++) {
+    aisles.push({x:256+side*(432+i*73),y,w:24,h:152,kind:'rack',
+      category:(side<0?['Cuisine','Maison','Entretien']:['Santé','Hygiène','Beauté'])[i]});
+  }
+}
+for(const f of departments.slice(0,4)) for(const offset of [-45,45]) {
+  aisles.push({x:f.x+offset,y:f.y-66,w:20,h:48,kind:'rack',category:f.title,department:f.id});
+}
+const islands=[
+  {x:-249,y:-550,goods:['Drink','Apple','Drink'],title:'Épicerie'},
+  {x:256,y:-550,goods:['Apple','Apple','Apple'],title:'Fruits'},
+  {x:761,y:-550,goods:['Drink','Drink','Drink'],title:'Boissons'},
+  {x:-249,y:-251,goods:['Parcel','Plant','Parcel'],title:'Maison'},
+  {x:761,y:-251,goods:['Watch','Headset','Watch'],title:'Accessoires'}
+].map((f,i)=>({...f,id:i+6,w:132,h:20,kind:'display',color:'#125da1'}));
 const STORE = {
-  left:-158,right:670,top:-255,bottom:268,
+  left:-392,right:904,top:-615,bottom:268,
   exit:{x:256,y:249,w:80,h:38},
   fixtures:[
-    ...[-174,-42,90,200].flatMap(y=>[-57,569].map(x=>({x,y,w:132,h:24,kind:'rack'}))),
-    ...departments,
+    ...[-174,-42,90,181].flatMap(y=>[-57,569].map(x=>({x,y,w:132,h:24,kind:'rack'}))),
+    ...aisles,...departments,...islands,
     {x:256,y:-174,w:84,h:20,kind:'produce'},
-    ...[180,332].map(x=>({x,y:250,w:44,h:30,kind:'checkout'}))
+    ...[76,198,288,378,468,558].flatMap(offset=>[256-offset,256+offset])
+      .sort((a,b)=>a-b).map((x,i)=>({x,y:250,w:44,h:30,kind:'checkout',lane:i+1}))
   ],
   spills:[{x:100,y:159},{x:461,y:23},{x:270,y:-104}],
   surface:{rack:36,produce:21,checkout:18,display:15},
@@ -43,9 +67,21 @@ const STORE = {
 const clamp = (n,min,max) => Math.min(max,Math.max(min,n));
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const body = (x,y,radius,mass) => ({x,y,radius,mass,vx:0,vy:0,z:0,vz:0,cool:0});
+// Joint motors run with the simulation, even when a frame is skipped.
+function motor() {return {angle:0,velocity:0}}
+function drive(j,target,k,damping,dt,limit) {
+  j.velocity+=((target-j.angle)*k-j.velocity*damping)*dt;
+  j.angle+=j.velocity*dt;
+  if(Math.abs(j.angle)>limit) {
+    j.angle=Math.sign(j.angle)*limit;
+    j.velocity*=-.24;
+  }
+}
 function actor(x,y) {
   return {...body(x,y,7,6),dx:0,dy:1,fall:0,immune:0,step:0,swing:0,bat:0,boost:0,
-    leanX:0,leanY:0,tiltX:0,tiltY:0,prevX:0,prevY:0};
+    leanX:0,leanY:0,prevX:0,prevY:0,yaw:0,turn:0,stress:0,stumble:0,stride:0,sway:0,pace:0,flail:0,
+    roll:motor(),pitch:motor(),neck:motor(),nod:motor(),bounce:motor(),
+    arms:[-1,1].map(side=>({side,swing:motor(),spread:motor(),curl:motor()}))};
 }
 const merchandise=o=>!o.tool && !o.cargo;
 const priceOf=cart=>cart.cargo.reduce((sum,o)=>sum+o.price,0);
@@ -71,7 +107,7 @@ function clearPath(a,b,padding=7) {
 const corners=[];
 for(const f of STORE.fixtures) for(const sx of [-1,1]) for(const sy of [-1,1]) {
   const v={x:f.x+sx*(f.w/2+11),y:f.y+sy*(f.h/2+11)};
-  if(v.y<STORE.bottom-7) corners.push(v);
+  if(v.y<STORE.bottom-7 && clearPath(v,v,7)) corners.push(v);
 }
 const links=corners.map(a=>corners.flatMap((b,i)=>a!==b && clearPath(a,b,8)?[i]:[]));
 function route(from,to) {
@@ -96,7 +132,7 @@ function route(from,to) {
 }
 class Raid {
   constructor() {
-    this.settings = {gravity:460, friction:1, speed:82, push:1, security:true,collisions:true, slow:false};
+    this.settings = {wobble:1.4, gravity:460, friction:1, speed:82, push:1, security:true,collisions:true, slow:false};
     this.reset();
   }
   reset() {
@@ -110,16 +146,18 @@ class Raid {
     this.cash = 0;
     this.stats = {falls:0, grabs:0, sales:0, transit:0, hits:0};
     this.events = [];
-    for(const f of departments) f.goods.forEach((name,i)=>this.add(name,f.x+(i-1)*46,f.y,15));
+    for(const f of [...departments,...islands]) f.goods.forEach((name,i)=>this.add(name,f.x+(i-1)*46,f.y,15));
     for(const x of [234,278]) this.add('Apple',x,-174,21);
     this.add('Cart',292,154);
     this.add('Cart',135,216);
-    this.add('Drink',178,249,18);
-    this.add('Drink',334,249,18);
+    this.add('Cart',-192,166);
+    this.add('Cart',704,166);
+    this.add('Drink',173,247,18);
+    this.add('Drink',325,247,18);
   }
   add(name,x,y,z=0) {
     const spec=STORE.catalog[name];
-    const item={...body(x,y,spec.radius,spec.mass),...spec,name,z,home:{x,y,z},yaw:0,spin:0};
+    const item={...body(x,y,spec.radius,spec.mass),...spec,name,z,home:{x,y,z},yaw:0,spin:0,bank:motor()};
     if(name==='Cart') {item.cargo=[];item.baseMass=item.mass}
     this.items.push(item);
     return item;
@@ -202,6 +240,8 @@ class Raid {
     if(key==='basket') return this.basket();
     if(key==='jump' && !p.z) {
       p.vz=120-(this.held?.mass||0)*2;
+      p.bounce.velocity=2.1;
+      p.pitch.velocity+=3*this.settings.wobble;
       this.events.push({sound:'jump'});
     }
     if(key==='grab' && !this.held) {
@@ -209,6 +249,7 @@ class Raid {
       if(!o) return;
       if(o.tool) return this.power(o);
       this.held=o;
+      p.pitch.velocity+=Math.min(5,o.mass*.35)*this.settings.wobble;
       this.startItem(o);
       o.vz=0;
       this.events.push({sound:'grab'});
@@ -222,6 +263,11 @@ class Raid {
     o.vx=p.vx*.75+p.dx*force;
     o.vy=p.vy*.75+p.dy*force;
     o.vz=launch && !o.cargo ? 93 : 0;
+    if(launch) {
+      const kick=this.settings.wobble*Math.min(24,o.mass*1.7);
+      p.vx-=kick*p.dx;p.vy-=kick*p.dy;
+      p.pitch.velocity-=kick*.32;
+    }
     o.spin+=launch?7/(1+o.mass*.12):0;
     this.events.push({sound:launch?'throw':'drop'});
   }
@@ -231,6 +277,8 @@ class Raid {
     if(p.swing>0) return;
     const bat=p.bat>0;
     p.swing=.55;p.armed=bat;
+    p.roll.velocity+=(bat?6:4)*this.settings.wobble;
+    p.turn-=(bat?6:3)*this.settings.wobble;
     if(bat) p.bat--;
     this.events.push({sound:'throw'});
     const reach=bat?33:21;
@@ -296,7 +344,7 @@ class Raid {
       }
       return;
     }
-    const patrol=[{x:256,y:40},{x:498,y:32},{x:498,y:-112},{x:256,y:-105},{x:14,y:-104},{x:20,y:27}];
+    const patrol=[{x:256,y:40},{x:492,y:30},{x:492,y:-247},{x:256,y:-357},{x:256,y:-237},{x:22,y:-237},{x:22,y:27}];
     const cart=this.held?.cargo?.length?this.held:this.items.find(o=>o.cargo?.length && distance(o,g)<200);
     const loot=this.held && (merchandise(this.held)||this.held.cargo?.length);
     const hunting=!g.grip && (loot || cart || g.alert>0);
@@ -318,7 +366,7 @@ class Raid {
     const speed=g.wind||g.wait?0:g.grip?53:hunting?77:32;
     const gain=1-Math.exp(-dt*9);
     g.vx+=(g.dx*speed-g.vx)*gain;g.vy+=(g.dy*speed-g.vy)*gain;
-    g.step+=Math.hypot(g.vx,g.vy)*dt*.19;
+
     if(!hunting || g.wait) return;
     if(cart && distance(g,cart)<26 && cart!==this.held && clearPath(g,cart,0)) {
       g.grip=this.unload(cart,-1);g.replan=0;g.wind=0;
@@ -339,23 +387,107 @@ class Raid {
     }
   }
   balance(a,dt) {
-    // Damped angular response to acceleration, spring forces and sudden impulses.
-    for(const axis of ['X','Y']) {
-      const v=a['v'+axis.toLowerCase()],delta=v-a['prev'+axis];
-      const angle='lean'+axis,rate='tilt'+axis;
-      a[rate]+=-delta*.039-(a[angle]*110+a[rate]*7)*dt;
-      a[angle]=clamp(a[angle]+a[rate]*dt,-.6,.6);
-      a['prev'+axis]=v;
+    const player=a===this.player, held=player?this.held:a.grip;
+    const wobble=this.settings.wobble*(player?1:.7);
+    const weight=Math.min(1.4,(held?.mass||0)/14);
+    const speed=Math.hypot(a.vx,a.vy);
+    const walking=a.fall||a.z?0:clamp(speed/41,0,1);
+    a.pace+=(speed/18-a.pace)*(1-Math.exp(-dt*15));
+    a.stride+=(walking-a.stride)*(1-Math.exp(-dt*12));
+    // Each planted foot shifts support across the body. At speed the legs
+    // reach their maximum cadence and start skidding instead of cycling faster.
+    const cadence=Math.min(12.75,6.1+speed*.044);
+    a.step+=dt*cadence*clamp(speed/28,0,1)*(a.z||a.fall ? .22 : 1);
+    const support=Math.sin(a.step)*a.stride;
+    const heading=Math.atan2(a.dx,a.dy);
+    const error=Math.atan2(Math.sin(heading-a.yaw),Math.cos(heading-a.yaw));
+    const stiffness=270/(1+wobble*.54+weight*.35);
+    a.turn+=dt*(stiffness*error-(25-6*wobble)*a.turn);
+    a.turn=clamp(a.turn,-14,14);
+    a.yaw+=a.turn*dt;
+
+    // Project impulses into the moving torso frame. The shoulders keep going
+    // when the feet brake. The support reaction below transfers sway back to the feet.
+    const x=Math.sin(a.yaw),y=Math.cos(a.yaw);
+    const dvx=a.vx-a.prevX,dvy=a.vy-a.prevY;
+    a.prevX=a.vx;a.prevY=a.vy;
+    const inertia=wobble*(.068+.021*weight);
+    a.roll.velocity-=clamp((dvx*y-dvy*x)*inertia,-10,10);
+    a.pitch.velocity-=clamp((dvx*x+dvy*y)*inertia,-10,10);
+    const lateral=(a.vx*y-a.vy*x)/120;
+    const twist=clamp(a.turn/10,-1,1);
+    const stumble=a.stumble/.38;
+    const effort=clamp(speed/125,0,1);
+    const air=clamp(a.z/9,0,1);
+    const k=118-20*weight;
+    // Counter-rotate naturally on straight runs. Let the spring motors
+    // take over on sharp turns, heavy landings and high instability settings.
+    const wild=clamp((wobble-1.4)/.6,0,1);
+    const flail=clamp(wild+stumble+air+Math.abs(twist)*.8+Math.abs(lateral),0,1);
+    a.flail+=(flail-a.flail)*(1-Math.exp(-dt*(flail>a.flail?17:5)));
+    const rollTarget=wobble*(support*(.05+.29*a.flail)+lateral*.21-twist*.24);
+    const pitchTarget=.045+effort*.24+weight*.11+wobble*((.045+.06*a.flail)*Math.cos(2*a.step)*a.stride+air*.16+stumble*.32);
+    drive(a.roll,rollTarget,k,5.1,dt,1.03);
+    drive(a.pitch,pitchTarget,k,5.3,dt,1.1);
+    const roll=a.roll.angle,forward=a.pitch.angle;
+    a.leanX=x*forward+y*roll;
+    a.leanY=y*forward-x*roll;
+    a.sway=wobble*(.018+.067*a.flail)*support+roll*.055;
+    drive(a.neck,-roll*.65-a.roll.velocity*.055,140,6,dt,.68);
+    drive(a.nod,-forward*.64-a.pitch.velocity*.05,138,6,dt,.62);
+    drive(a.bounce,-.12*stumble-.055*Math.abs(roll)-.055*weight,145,8,dt,.18);
+
+    // Loose shoulders and elbows lag by different amounts. An arm on the
+    // falling side spreads wide to counterbalance a turn or a missed step.
+    for(const {side,swing,spread,curl} of a.arms) {
+      const lift=side*roll;
+      const swingTarget=-side*Math.cos(a.step)*a.stride*(.56+.31*wobble)-forward*.64;
+      const flare=Math.abs(roll)*.93+Math.max(0,lift)*.55+Math.abs(twist)*.48+air*.8+stumble*.83;
+      drive(swing,swingTarget-a.pitch.velocity*.043,128,6.6,dt,1.64);
+      drive(spread,.14+wobble*(.12*a.stride+flare*.73),100,6.4,dt,2.32);
+      drive(curl,-.28-.45*effort+.09*swing.velocity-.32*air,110,6.8,dt,1.65);
     }
     a.fall=Math.max(0,a.fall-dt);
     a.immune=Math.max(0,a.immune-dt);
     a.swing=Math.max(0,a.swing-dt);
     a.boost=Math.max(0,a.boost-dt);
+    a.stumble=Math.max(0,a.stumble-dt);
     a.gripLock=Math.max(0,(a.gripLock||0)-dt);
+  }
+  move(dt,input) {
+    const p=this.player,cfg=this.settings;
+    const len=Math.hypot(input.x,input.y),load=this.held?.mass||0;
+    if(len && !p.fall) {p.dx=input.x/len;p.dy=input.y/len}
+    const speed=len&&!p.fall ? cfg.speed*(p.boost?1.45:1)*(input.run?1.65:1)/(1+(this.held?.cargo ? .024 : .062)*load) : 0;
+    const w=cfg.wobble, moving=Math.hypot(p.vx,p.vy);
+    const opposition=clamp((moving-p.vx*p.dx-p.vy*p.dy)/150,0,1);
+    const grounded=!p.fall && !p.z;
+    // A hard cut at speed loads the supporting leg. Give it time to recover
+    // before the next cut or the player will go down.
+    if(grounded && len && !p.immune && !this.tug) {
+      p.stress+=dt*w*opposition*clamp((moving-42)/64,0,1)*5.8;
+      if(p.stress>.32 && !p.stumble) {
+        p.stumble=.38;
+        p.bounce.velocity=-1.8;
+      }
+      if(p.stress>1.04) this.fall();
+    }
+    p.stress=p.fall?0:Math.max(0,p.stress-dt*.45);
+    const slip=1+w*(len ? .22+.93*opposition : .97)+p.stumble*2.6;
+    const grip=cfg.friction*(p.fall?2:p.z?2.3:14/slip)/(1+load*.04);
+    const gain=1-Math.exp(-dt*grip);
+    const traction=grounded && !this.tug ? w*clamp(moving/72,0,1) : 0;
+    const sway=traction*(15*p.roll.angle+(3+6*p.flail)*Math.sin(p.step));
+    const pace=speed*(1+(.03+.057*p.flail)*traction*Math.cos(2*p.step));
+    p.vx+=(pace*p.dx+sway*p.dy-p.vx)*gain;
+    p.vy+=(pace*p.dy-sway*p.dx-p.vy)*gain;
+    if(moving>95 && STORE.spills.some(s=>distance(s,p)<13)) this.fall();
   }
   carry(o,a,dt) {
     const reach=o.cargo?21:12, spring=340/(1+o.mass*.06);
-    const dx=a.x+a.dx*reach-o.x,dy=a.y+a.dy*reach-o.y;
+    const sway=o.cargo?1.5:4.5;
+    const dx=a.x+a.dx*reach+a.leanX*sway-o.x;
+    const dy=a.y+a.dy*reach+a.leanY*sway-o.y;
     const tension=this.tug && a===this.player;
     const fx=dx*spring+(a.vx-o.vx)*21,fy=dy*spring+(a.vy-o.vy)*21;
     o.vx+=fx*dt;o.vy+=fy*dt;
@@ -366,11 +498,15 @@ class Raid {
       o.vx+=((g.x+g.dx*12-o.x)*spring+(g.vx-o.vx)*21)*dt;
       o.vy+=((g.y+g.dy*12-o.y)*spring+(g.vy-o.vy)*21)*dt;
     }
-    const target=a.z+STORE.lift[o.name];
+    const target=a.z+STORE.lift[o.name]+(o.cargo?0:a.bounce.angle*13);
     o.vz+=((target-o.z)*360-25*o.vz)*dt;
     o.z=Math.max(0,o.z+o.vz*dt);
     const turn=Math.atan2(a.dx,a.dy)-o.yaw;
     o.spin+=(Math.atan2(Math.sin(turn),Math.cos(turn))*spring-18*o.spin)*dt;
+    if(!o.cargo) {
+      const tilt=-.56*a.roll.angle-.013*o.spin;
+      drive(o.bank,tilt,spring*.55,8,dt,.55);
+    }
   }
   sell() {
     const e=STORE.exit;
@@ -428,7 +564,7 @@ class Raid {
     if(o.y<s.top+r) resolve(0,1,s.top+r-o.y);
     if(o.y>s.bottom-r) resolve(0,-1,o.y-s.bottom+r);
     for(const f of s.fixtures) {
-      if(o.z>=s.surface[f.kind]) continue;
+      if(o.z>=s.surface[f.kind] || Math.abs(o.x-f.x)>f.w/2+r || Math.abs(o.y-f.y)>f.h/2+r) continue;
       const dx=o.x-f.x, dy=o.y-f.y;
       const x=dx-clamp(dx,-f.w/2,f.w/2), y=dy-clamp(dy,-f.h/2,f.h/2);
       const d=Math.hypot(x,y);
@@ -445,6 +581,7 @@ class Raid {
     if(a===this.guard.grip || b===this.guard.grip) return;
     if((a===this.held || b===this.held) && (!this.held.cargo || a===this.player)) return;
     if(b.z-a.z>(a===this.guard || a===this.player?28:14) || a.z-b.z>14) return;
+    if(Math.abs(a.x-b.x)>a.radius+b.radius || Math.abs(a.y-b.y)>a.radius+b.radius) return;
     const d=distance(a,b), overlap=a.radius+b.radius-d;
     if(overlap<=0) return;
     const x=d?(a.x-b.x)/d:1, y=d?(a.y-b.y)/d:0;
@@ -467,15 +604,7 @@ class Raid {
     this.time=Math.max(0,this.time-dt);
     const g=this.guard;
     this.balance(p,dt);this.balance(g,dt);
-    const len=Math.hypot(input.x,input.y);
-    if(len && !p.fall) { p.dx=input.x/len; p.dy=input.y/len }
-    const load=this.held?.mass||0;
-    const speed=len&&!p.fall ? cfg.speed*(p.boost?1.45:1)*(input.run?1.65:1)/(1+(this.held?.cargo ? .024 : .062)*load) : 0;
-    const gain=1-Math.exp(-dt*cfg.friction*(p.fall?2:p.z?4:14)/(1+load*.055));
-    p.vx+=(speed*p.dx-p.vx)*gain; p.vy+=(speed*p.dy-p.vy)*gain;
-    const moving=Math.hypot(p.vx,p.vy);
-    p.step+=moving*dt*.19;
-    if(moving>95 && STORE.spills.some(s=>distance(s,p)<13)) this.fall();
+    this.move(dt,input);
     this.security(dt,input);
     const bodies=this.settings.security?[p,g,...this.items]:[p,...this.items];
     for(const o of bodies) {
@@ -486,12 +615,13 @@ class Raid {
         let floor=0;
         for(const f of STORE.fixtures) {
           const height=STORE.surface[f.kind];
-          if(o.z<height) continue;
+          if(o.z<height || Math.abs(o.x-f.x)>f.w/2+o.radius || Math.abs(o.y-f.y)>f.h/2+o.radius) continue;
           const dx=Math.max(0,Math.abs(o.x-f.x)-f.w/2);
           const dy=Math.max(0,Math.abs(o.y-f.y)-f.h/2);
           if(dx*dx+dy*dy<o.radius**2) floor=height;
         }
         if(o!==p && o!==g) {
+          if(o.bank.angle || o.bank.velocity) drive(o.bank,0,190,18,dt,.55);
           o.spin*=Math.exp(-dt*(o.z>floor?.5:5));
           const drag=Math.exp(-dt*(o.z>floor?.45:o.drag*cfg.friction));
           o.vx*=drag; o.vy*=drag;
@@ -499,6 +629,11 @@ class Raid {
         o.vz-=cfg.gravity*dt;
         o.z+=o.vz*dt;
         if(o.z<=floor) {
+          if(o===p && o.vz < -45) {
+            p.bounce.velocity=-Math.min(3.6,-o.vz*.033);
+            p.pitch.velocity+=4.2*cfg.wobble;
+            p.roll.velocity+=Math.cos(p.step)*3.2*cfg.wobble;
+          }
           o.z=floor;
           o.vz=o!==p && o!==g && o.vz<-25 ? -o.vz*(o.name==='Ball'?.76:.25) : 0;
         }

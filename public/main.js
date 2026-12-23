@@ -94,6 +94,7 @@ $('spawn').onclick=()=>{
   else $('target').textContent='Store full';
 };
 for(const [key,title,min,max,step] of [
+  ['wobble','Instabilité',0,2,.1],
   ['gravity','Gravité',160,920,10],['friction','Friction',.2,2,.1],
   ['speed','Vitesse',40,160,1],['push','Poussée',.25,2,.05]
 ]) {

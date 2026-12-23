@@ -1,10 +1,10 @@
 // World space is in metres, with Y up. Game coordinates identify the floor contact.
 const T=THREE, unit=1/18, wx=x=>(x-256)*unit, wz=y=>(y-159)*unit;
-const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.05,65);
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.05,105);
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('#game'),antialias:true});
 renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));
 scene.background=new T.Color(0xe0e8ee);
-scene.fog=new T.FogExp2(0xd2deea,.018);
+scene.fog=new T.FogExp2(0xd2deea,.012);
 const materials=new Map();
 function mat(value) {
   if(value.isMaterial) return value;
@@ -85,21 +85,21 @@ function batch(root) {
 }
 const blue=0x005aa5, steel=0xb1bcc2, white=0xe5e5df, dark=0x222933;
 const led=glow(0xfffefa);
-scene.add(new T.HemisphereLight(0xfffcf5,0xbac2d3,1.87));
-const keyLight=new T.DirectionalLight(0xfffaf1,2.05);
+scene.add(new T.HemisphereLight(0xfffcf5,0x91a1b7,1.72));
+const keyLight=new T.DirectionalLight(0xfffaf1,1.86);
 keyLight.position.set(-5,9,4);
 scene.add(keyLight);
-const rim=new T.DirectionalLight(0xcce5ff,1.75);
+const rim=new T.DirectionalLight(0xddeaff,1.55);
 rim.position.set(2,5,-6);scene.add(rim);
 function makeFloor() {
   const noise=texture(1024,1024,(c,w,h)=>{
-    c.fillStyle='#cbc9c3';c.fillRect(0,0,w,h);
+    c.fillStyle='#c6c6c1';c.fillRect(0,0,w,h);
     for(let i=0;i<160000;i++) {
-      c.fillStyle=Math.random()<.5?'#55463827':'#ffffff58';
+      c.fillStyle=Math.random()<.5?'#55463816':'#ffffff2b';
       c.fillRect(Math.random()*w,Math.random()*h,1+Math.random()*2,1+Math.random()*2);
     }
     for(let x=0;x<w;x+=256) for(let y=0;y<h;y+=256) {
-      c.strokeStyle='#877f7159';c.lineWidth=1.8;c.strokeRect(x,y,256,256);
+      c.strokeStyle='#877f7138';c.lineWidth=1.8;c.strokeRect(x,y,256,256);
       c.fillStyle='rgba(255,255,255,'+Math.random()*.09+')';c.fillRect(x,y,256,256);
     }
   });
@@ -124,33 +124,33 @@ function makeFloor() {
         reflection+=texture2D(tDiffuse,uv-offset).rgb*.2;
         reflection+=texture2D(tDiffuse,uv+vec2(0.,.014)).rgb*.2;
         reflection+=texture2D(tDiffuse,uv-vec2(0.,.014)).rgb*.2;
-        float light=.89+.045*cos(ground.x*2.09)+.045*cos(ground.y*1.5);
-        gl_FragColor=vec4(mix(floorColor*light,reflection,.235),1.);
+        float light=.80+.04*cos(ground.x*2.09)+.04*cos(ground.y*1.5);
+        gl_FragColor=vec4(mix(floorColor*light,reflection,.175),1.);
         #include <colorspace_fragment>
       }`
   };
-  const floor=new Reflector(new T.PlaneGeometry(54,53),{shader,textureWidth:512,textureHeight:288,multisample:0});
+  const floor=new Reflector(new T.PlaneGeometry(80,92),{shader,textureWidth:512,textureHeight:288,multisample:0});
   floor.rotation.x=-Math.PI/2;scene.add(floor);
 }
 makeFloor();
 const room=group(scene);
 function architecture() {
-  box(room,0x969e9e,0,5.55,-9,48,.18,33);
-  for(let i=-23;i<=23;i+=.5) box(room,0xb3b7b3,i,5.4,-9,.065,.11,33);
-  for(let z=-24;z<8;z+=3) {
-    for(const y of [4.83,5.33]) box(room,0xd6dcda,0,y,z,47,.07,.12);
-    for(let x=-23;x<23;x++) line(room,steel,[x,4.83,z],[x+(x%2?.5:-.5),5.33,z],.036);
+  box(room,0x92979b,0,6.45,-18,75,.18,53);
+  for(let i=-36;i<=36;i+=.5) box(room,0xb3b7b3,i,6.3,-18,.065,.11,53);
+  for(let z=-43;z<8;z+=3) {
+    for(const y of [5.58,6.24]) box(room,0xd6dcda,0,y,z,74,.07,.12);
+    for(let x=-36;x<36;x++) line(room,steel,[x,5.58,z],[x+(x%2?.5:-.5),6.24,z],.036);
   }
-  for(let x=-21;x<=21;x+=3) {
-    cyl(room,steel,x+.49,5.12,-9,.04,32).rotation.x=Math.PI/2;
-    for(let z=-23;z<8;z+=3) {
-      box(room,white,x,4.68,z,.32,.1,2.65);
-      box(room,led,x,4.61,z,.28,.055,2.6);
+  for(let x=-35;x<=35;x+=3) {
+    cyl(room,steel,x+.49,5.22,-18,.04,52).rotation.x=Math.PI/2;
+    for(let z=-43;z<8;z+=3) {
+      box(room,white,x,5.11,z,.32,.1,2.65);
+      box(room,led,x,5.04,z,.28,.055,2.6);
     }
   }
-  box(room,white,0,2.8,-23.8,47,5.6,.3);
-  box(room,blue,0,3.36,-23.61,47,1.64,.1);
-  box(room,0xffb91f,0,2.54,-23.55,47,.075,.1);
+  box(room,white,0,3.25,-43.8,74,6.5,.3);
+  box(room,blue,0,3.36,-43.61,74,1.64,.1);
+  box(room,0xffb91f,0,2.54,-43.55,74,.075,.1);
   const logo=print(1536,384,(c,w,h)=>{
     c.fillStyle='#0055a2';c.fillRect(0,0,w,h);
     text(c,'Walmart',633,210,277,'white',700);
@@ -160,19 +160,19 @@ function architecture() {
       c.beginPath();c.roundRect(-16,48,32,86,15);c.fill();
     }
   },true);
-  sign(room,logo,0,3.36,-23.54,8.5,1.64);
+  sign(room,logo,0,3.36,-43.54,8.5,1.64);
   for(const s of [-1,1]) {
-    const wall=group(room,s*23.45,0,-8.55);
+    const wall=group(room,s*36.45,0,-18.55);
     wall.rotation.y=-s*Math.PI/2;
-    box(wall,white,0,2.7,0,31,5.4,.18);
-    box(wall,blue,0,3.35,.1,31,1.6,.08);
-    for(let x=-15;x<15;x+=2) {
+    box(wall,white,0,3.25,0,51,6.5,.18);
+    box(wall,blue,0,3.35,.1,51,1.6,.08);
+    for(let x=-25;x<25;x+=2) {
       box(wall,steel,x,1.2,.21,.15,2.4,.2);
       for(let j=0;j<6;j++) box(wall,white,x+1,j*.35+.15,.22,2,.065,.36);
     }
     for(let j=0;j<4;j++) {
       const x=s*(3.9+j*2.8);
-      box(room,white,x,2.25,-23.18,.14,4.5,.16);
+      box(room,white,x,1.24,-43.18,.14,2.48,.16);
     }
   }
   const cold=print(512,1024,(c,w,h)=>{
@@ -190,15 +190,44 @@ function architecture() {
     gradient.addColorStop(0,'#defaff88');gradient.addColorStop(.4,'#d4f2ff22');gradient.addColorStop(1,'#132337aa');
     c.fillStyle=gradient;c.fillRect(0,0,w,h);
   });
-  box(room,dark,0,1.19,-23.4,47,2.38,.74);
-  for(let i=-23;i<23;i++) {
-    sign(room,cold,i+.5,1.2,-23.01,.945,2.02);
-    box(room,led,i+.04,1.2,-22.99,.017,2.03,.02);
-    box(room,dark,i+.91,1.12,-22.97,.036,.66,.05);
-    box(room,steel,i+.5,2.31,-22.98,1,.12,.08);
+  box(room,dark,0,1.19,-43.4,74,2.38,.74);
+  for(let i=-36;i<36;i++) {
+    sign(room,cold,i+.5,1.2,-43.01,.945,2.02);
+    box(room,led,i+.04,1.2,-42.99,.017,2.03,.02);
+    box(room,dark,i+.91,1.12,-42.97,.036,.66,.05);
+    box(room,steel,i+.5,2.31,-42.98,1,.12,.08);
   }
 }
 architecture();
+scene.add(keyLight.target);
+
+for(const [x,name] of [[-28,'Boulangerie'],[-14,'Produits laitiers'],[14,'Surgelés'],[28,'Boissons']]) {
+  const board=print(1024,192,(c,w,h)=>{
+    c.fillStyle='#0856a6';c.fillRect(0,0,w,h);
+    text(c,name,w/2,h/2,94);
+  },true);
+  sign(room,board,x,3.37,-43.53,8.2,1.52);
+}
+// Suspended central wayfinding and exposed warehouse services.
+const header=print(1536,320,(c,w,h)=>{
+  c.fillStyle='#064f9e';c.fillRect(0,0,w,h);
+  text(c,'Walmart',619,173,251);
+  c.translate(1270,158);
+  for(let j=0;j<6;j++) {
+    c.rotate(Math.PI/3);c.fillStyle='#ffbe27';
+    c.beginPath();c.roundRect(-13,40,26,76,12);c.fill();
+  }
+},true);
+const feature=group(room,0,4.02,-13);
+box(feature,0x19314b,0,0,0,6.83,1.45,.11);
+for(const side of [-1,1]) {
+  sign(feature,header,0,0,side*.061,6.79,1.41,side<0?Math.PI:0);
+  cyl(feature,dark,side*2.7,1.39,0,.015,1.56);
+}
+for(let x=-32;x<=32;x+=8) {
+  cyl(room,0x9ca3a8,x,5.82,-18,.22,51).rotation.x=Math.PI/2;
+  for(let z=-41;z<6;z+=3) cyl(room,0x5c6467,x,5.82,z,.229,.055).rotation.x=Math.PI/2;
+}
 const packaging=[
   ['Corn Flakes','#d63523'],['Honey Oats','#e39917'],['Harvest','#08629a'],['Crunch','#a92347'],
   ['Spring','#09816a'],['Granola','#e3b366'],['Crisps','#1c4480'],['Tropics','#e46621']
@@ -237,8 +266,157 @@ function bottle(g,x,y,z,kind) {
   cyl(g,white,x,y+.146,z,.072,.012);
 }
 const racks=[];
+// One repeating shelf texture per product family. The uprights, shelves,
+// kick plates, end caps and price strips are separate solids.
+const bays=new Map();
+function stockBay(f) {
+  const key=f.category;
+  if(bays.has(key)) return bays.get(key);
+  const colors=['#c9351e','#f1c026','#1977ba','#f2e9d0','#58a56e','#def3f1','#ee7226','#234283'];
+  const material=print(1024,1024,(c,w,h)=>{
+    c.fillStyle='#2e3336';c.fillRect(0,0,w,h);
+    const beverage=['Boissons','Jus','Eau','Entretien','Hygiène','Beauté'].includes(key);
+    const electronics=f.department===0;
+    const rows=electronics?3:5;
+    for(let row=0;row<rows;row++) {
+      const n=electronics?3:beverage?12:9;
+      const height=h/rows;
+      for(let j=0;j<n;j++) {
+        const x=j*w/n+3,y=(row+1)*height-5,b=w/n-7;
+        const a=Math.floor(j/3)+row*3+key.length;
+        const color=colors[a%8];
+        const ph=height*(.77+.038*(a%4));
+        c.fillStyle=electronics?'#141a21':color;
+        if(beverage) {
+          c.beginPath();c.roundRect(x,y-ph*.82,b,ph*.82,15);c.fill();
+          c.fillRect(x+b*.3,y-ph,b*.4,ph*.25);
+          c.fillStyle='#eceded';c.fillRect(x+b*.29,y-ph,b*.42,10);
+          c.fillRect(x,y-ph*.58,b,ph*.31);
+        } else c.fillRect(x,y-ph,b,ph);
+        if(electronics) {
+          const screen=c.createLinearGradient(x,y-ph,x+b,y);
+          screen.addColorStop(0,'#085487');screen.addColorStop(.45,'#68b7be');screen.addColorStop(.48,'#ea8534');screen.addColorStop(1,'#323153');
+          c.fillStyle=screen;c.fillRect(x+12,y-ph+28,b-24,ph-95);
+          text(c,'4K  UHD',x+b*.5,y-36,32);
+        } else {
+        const label=beverage?'Fresh':['Original','Pure','Classic','Daily'][a%4];
+          text(c,label,x+b*.5,y-ph*(beverage ? .43:.69),beverage?19:22,beverage||a%8===3||a%8===5?'#1b3960':'white');
+          if(!beverage) {
+            c.fillStyle='#f9e8ba';c.beginPath();c.arc(x+b/2,y-ph*.36,b*.34,0,7);c.fill();
+            for(let q=0;q<28;q++) {
+              const theta=q*2.4,r=Math.sqrt(q)*b*.049;
+              c.fillStyle=['#ecb742','#814325','#d78c25','#ecba70'][q%4];
+              c.beginPath();c.ellipse(x+b/2+r*Math.cos(theta),y-ph*.36+r*Math.sin(theta),5,8,theta,0,7);c.fill();
+            }
+            c.fillStyle='#fff9';c.fillRect(x+12,y-ph*.92,b-24,5);
+            c.fillStyle='#ffffffe0';c.fillRect(x+9,y-19,b-18,5);
+          }
+        }
+        const grad=c.createLinearGradient(x,0,x+b,0);
+        grad.addColorStop(0,'#0006');grad.addColorStop(.22,'#fff2');grad.addColorStop(.82,'#0000');grad.addColorStop(1,'#0008');
+        c.fillStyle=grad;c.fillRect(x,y-ph,b,ph);
+      }
+      const shade=c.createLinearGradient(0,row*height,0,(row+1)*height);
+      shade.addColorStop(0,'#0b1221aa');shade.addColorStop(.52,'#1a191700');shade.addColorStop(1,'#10162438');
+      c.fillStyle=shade;c.fillRect(0,row*height,w,height);
+    }
+  });
+  bays.set(key,material);
+  return material;
+}
+function longRack(g,f,i) {
+  const length=f.h*unit,width=f.w*unit,half=width/2;
+  racks.push({g,f});
+  const rows=f.department===0?3:5;
+  const count=Math.max(2,Math.round(length/1.85));
+  const section=length/count;
+  const stock=stockBay(f);
+  const code='A'+String(i+1).padStart(2,'0');
+  const marker=print(768,384,(c,w,h)=>{
+    c.fillStyle='#004892';c.fillRect(0,0,w,h);
+    text(c,code,384,135,218);
+    text(c,f.category,384,302,66);
+    c.fillStyle='#ffc328';c.fillRect(0,h-17,w,17);
+  },true);
+  box(g,dark,0,.11,0,width,.22,length);
+  box(g,0x63666a,0,1.11,0,width-.18,1.86,length);
+  for(const side of [-1,1]) {
+    const face=group(g);
+    face.rotation.y=side*Math.PI/2;
+    shadow(face,0,half,length*1.23,1.35);
+    for(let j=0;j<count;j++) {
+      const x=(j+.5)*section-length*.5;
+      sign(face,stock,x,1.105,half-.075,section,1.83);
+      box(face,steel,x-section/2,1.1,half-.058,.04,1.88,.12);
+      for(let k=0;k<rows;k++) {
+        const y=.19+k*1.83/rows;
+        for(const dir of [-1,1]) sign(face,shelfTicket,x+dir*section*.26,y,half+.018,.149,.055);
+        if(f.department!==undefined || rows!==5) continue;
+        const variant=(j*7+k*3+i+side+1)%8;
+        if(variant<3) continue;
+        const count=2+variant%3, offset=((k+j)%3-1)*section*.25;
+        for(let n=0;n<count;n++) {
+          const px=x+offset+(n-(count-1)/2)*.178;
+          const depth=half+.008+.018*Math.sin(13*n+j);
+          const h=.295+.014*Math.cos(k+n);
+          box(face,0xbaa68b,px,y+.027+h/2,depth-.055,.172,h,.104);
+          sign(face,packaging[variant],px,y+.027+h/2,depth,.172,h);
+        }
+      }
+    }
+    for(let k=0;k<=rows;k++) {
+      const y=.19+k*1.83/rows;
+      box(face,0xcaccca,0,y,half-.067,length,.048,.144);
+      box(face,dark,0,y,half+.008,length,.037,.009);
+    }
+    const end=group(g,0,0,side*length/2);
+    if(side<0) end.rotation.y=Math.PI;
+    box(end,steel,0,1.03,0,width,2.05,.06);
+    sign(end,stock,0,1.105,.035,width-.04,1.83);
+    for(let j=0;j<=rows;j++) {
+      box(end,0xc6c3b9,0,.19+j*1.83/rows,.085,width,.05,.16);
+      sign(end,shelfTicket,0,.19+j*1.83/rows,.17,.18,.06);
+    }
+    if(f.department===undefined) {
+      for(let row=0;row<5;row++) {
+        const y=.219+row*.366;
+        const kind=(row*3+i)%8;
+        for(let j=0;j<7;j++) {
+          if((j+row*13+i)%19===0) continue;
+          const x=(j-3)*.177;
+          box(end,0xaf9975,x,y+.15,.093,.17,.299,.11);
+          sign(end,packaging[kind],x,y+.15,.149,.17,.299);
+        }
+      }
+    }
+    if(f.department===undefined) {
+      box(end,blue,0,2.51,0,1.38,.7,.073);
+      sign(end,marker,0,2.51,.04,1.37,.685);
+      sign(end,marker,0,2.51,-.04,1.37,.685,Math.PI);
+      for(const x of [-.48,.48]) cyl(end,steel,x,2.1,0,.018,.31);
+    }
+  }
+  batch(g);
+  // Preserve the shelf silhouette and aisle signs at a distance. Individual
+  // price strips and boxes are too small to read across the store.
+  const far=group(scene,g.position.x,0,g.position.z);
+  box(far,0x515a64,0,1,0,width-.02,2,length);
+  for(const side of [-1,1]) {
+    const face=group(far);
+    face.rotation.y=side*Math.PI/2;
+    for(let j=0;j<count;j++) sign(face,stock,(j+.5)*section-length/2,1.105,half,section,1.83);
+    sign(far,stock,0,1.105,side*(length/2+.02),width,1.83,side<0?Math.PI:0);
+    if(f.department===undefined) {
+      sign(far,marker,0,2.51,side*length/2,1.37,.685,side<0?Math.PI:0);
+      sign(far,marker,0,2.51,side*length/2,1.37,.685,side<0?0:Math.PI);
+    }
+  }
+  batch(far);
+  racks.at(-1).far=far;
+}
 function rack(f,i) {
   const g=group(scene,wx(f.x),0,wz(f.y));
+  if(f.h>f.w) {longRack(g,f,i);return}
   g.scale.x=f.w*unit/8;
   racks.push({g,f});
   box(g,dark,0,.09,0,8,.18,1.32);
@@ -287,6 +465,16 @@ function rack(f,i) {
     cyl(g,dark,x+s*.4,4,0,.008,1.54);
   }
   batch(g);
+  const far=group(scene,g.position.x,0,g.position.z);
+  const stock=stockBay({category:'Alimentation'});
+  box(far,0x515a64,0,1,0,f.w*unit,2,1.3);
+  for(const side of [-1,1]) {
+    for(let n=0;n<4;n++) sign(far,stock,(n-1.5)*f.w*unit/4,1.1,side*.66,f.w*unit/4,1.8,side<0?Math.PI:0);
+    sign(far,stock,side*(f.w*unit/2+.01),1.1,0,1.3,1.8,side*Math.PI/2);
+    sign(far,marker,x*g.scale.x,2.84,side*.03,1.12*g.scale.x,.84,side<0?Math.PI:0);
+  }
+  batch(far);
+  racks.at(-1).far=far;
 }
 function display(f) {
   const g=group(scene,wx(f.x),0,wz(f.y)),w=f.w*unit,d=f.h*unit;
@@ -294,7 +482,30 @@ function display(f) {
   shadow(g,0,0,w*1.4,2.2);
   box(g,dark,0,.33,0,w-.1,.66,d-.1);
   box(g,white,0,.747,0,w,.164,d);
-  box(g,f.color,0,.421,0,w,.46,d);
+  box(g,0x454a4f,0,.421,0,w,.46,d);
+  const front=print(1024,256,(c,width,height)=>{
+    c.fillStyle='#454a4f';c.fillRect(0,0,width,height);
+    const jewelry=f.id===1;
+    for(let j=0;j<12;j++) {
+      const x=j*85;
+      c.fillStyle=jewelry?'#23262a':'#a39780';c.fillRect(x+1,12,82,232);
+      c.fillStyle=jewelry?'#1b222a':'#233246';c.fillRect(x+6,76,72,109);
+      if(jewelry) {
+        c.strokeStyle='#efbd62';c.lineWidth=7;
+        c.beginPath();c.ellipse(x+41,125,22,33,0,0,Math.PI*2);c.stroke();
+        c.fillStyle='#c7e8fe30';c.fillRect(x+3,12,78,226);
+      } else {
+        c.fillStyle='#ebddbb';c.fillRect(x+32,13,20,44);
+        c.fillStyle='#e4c28d';c.fillRect(x+9,84,66,14);
+        text(c,'UHD',x+41,144,26);
+      }
+    }
+  });
+  if(f.id<2) for(const s of [-1,1]) for(const x of [-2.19,2.19]) {
+    sign(g,front,x,.42,s*(d/2+.01),2.83,.46,s<0?Math.PI:0);
+  }
+  box(g,f.color,0,.704,0,w+.018,.106,d+.03);
+  box(g,steel,0,.795,0,w+.026,.046,d+.03);
   const banner=print(1536,256,(c,width,h)=>{
     c.fillStyle=f.color;c.fillRect(0,0,width,h);
     c.fillStyle='#00000035';c.fillRect(0,0,231,h);
@@ -302,13 +513,19 @@ function display(f) {
     text(c,f.title,876,131,152);
     c.fillStyle='#ffd244';c.fillRect(0,h-9,width,9);
   },true);
-  const offset=f.x<256?1.34:-1.34;
-  box(g,dark,offset,2.97,0,4.48,.78,.09);
+  const offset=f.x<256?1.56:-1.56;
+  box(g,dark,offset,3.14,0,4.02,.702,.09);
   for(const s of [-1,1]) {
-    cyl(g,steel,offset+s*1.94,4.06,0,.016,1.44);
-    sign(g,banner,offset,2.97,s*.051,4.44,.74,s<0?Math.PI:0);
+    cyl(g,steel,offset+s*1.75,4.46,0,.012,2.01);
+    sign(g,banner,offset,3.14,s*.051,3.98,.663,s<0?Math.PI:0);
     sign(g,banner,0,.42,s*(d/2+.006),2.48,.417,s<0?Math.PI:0);
-    for(const x of [-46,0,46]) sign(g,shelfTicket,x*unit,.75,s*(d/2+.006),.32,.12,s<0?Math.PI:0);
+    f.goods.forEach((name,j)=>{
+      const price=print(320,110,(c,w,h)=>{
+        c.fillStyle='#ffcd35';c.fillRect(0,0,w,h);
+        text(c,STORE.catalog[name].price?STORE.catalog[name].price+' $':'BONUS',160,58,73,'#101721');
+      });
+      sign(g,price,(j-1)*46*unit,.703,s*(d/2+.019),.31,.105,s<0?Math.PI:0);
+    });
     const end=group(g,s*(w/2+.008),0,0);
     end.rotation.y=s*Math.PI/2;
     box(end,f.color,0,.35,0,d,.62,.02);
@@ -335,11 +552,23 @@ function produce(f) {
 function checkout(f) {
   const g=group(room,wx(f.x),0,wz(f.y));
   shadow(g,0,0,4,2.7);
+  cyl(g,steel,.94,1.88,.56,.034,3.76);
+  const marker=print(256,320,(c,w,h)=>{
+    c.fillStyle='#0053a2';c.fillRect(0,0,w,h);
+    text(c,'CAISSE',128,51,43);text(c,String(f.lane),128,182,164);
+    c.fillStyle='#80f392';c.fillRect(0,298,256,22);
+  },true);
+  box(g,blue,.94,3.29,.56,.66,.83,.13);
+  for(const side of [-1,1]) sign(g,marker,.94,3.29,.56+side*.07,.65,.82,side<0?Math.PI:0);
+  for(let j=0;j<14;j++) box(g,0x45474a,-1.08+j*.067,.999,0,.061,.01,1.42);
+  box(g,steel,.53,1.004,0,.59,.013,1.16);
+  box(g,0x141c24,.53,1.014,0,.4,.019,.47);
+  box(g,glow(0xe43724),.53,1.025,0,.33,.003,.012);
   box(g,blue,0,.46,0,2.4,.92,1.55);box(g,dark,0,.95,0,2.44,.09,1.6);
   for(const s of [-1,1]) box(g,steel,0,1,s*.78,2.45,.065,.06);
   cyl(g,dark,0,1.18,0,.06,.47);box(g,dark,0,1.46,0,.64,.39,.09);
   box(g,blue,0,1.46,-.05,.57,.31,.02);
-  box(g,0x484749,.65,1.08,0,.35,.2,.42);
+  box(g,0x484749,.85,1.08,.1,.22,.2,.22);
 }
 STORE.fixtures.forEach((f,i)=>({rack,produce,checkout,display}[f.kind])(f,i));
 for(const s of STORE.spills) {
@@ -361,21 +590,51 @@ batch(room);
 
 // Front glazing and automatic doors. The camera can move past the facade when following a delivery.
 const frontage=group(scene,0,0,6.36);
+// A single panorama keeps the parking lot continuous across the door panes.
+const parking=print(4096,256,(c,w,h)=>{
+  const sky=c.createLinearGradient(0,0,0,128);
+  sky.addColorStop(0,'#8fbde3');sky.addColorStop(1,'#eff8fd');
+  c.fillStyle=sky;c.fillRect(0,0,w,h);
+  c.fillStyle='#88969e';c.fillRect(0,124,w,h);
+  for(let j=0;j<420;j++) {
+    c.fillStyle=['#667d60','#64796a','#879568'][j%3];
+    c.beginPath();c.arc(j*10,118,9+Math.random()*23,0,7);c.fill();
+  }
+  for(let j=0;j<17;j++) {
+    c.fillStyle='#424e57';c.fillRect(60+j*256,33,3,103);c.fillRect(48+j*256,31,26,4);
+  }
+  for(let x=24;x<w;x+=90) {
+    c.strokeStyle='#f8edbe';c.lineWidth=2;
+    c.beginPath();c.moveTo(x-6,143);c.lineTo(x-15,179);c.stroke();
+    if(Math.random()<.22) continue;
+    const y=111+Math.random()*18;
+    c.fillStyle='#30363f';c.fillRect(x+6,y+24,12,12);c.fillRect(x+57,y+24,12,12);
+    c.fillStyle=['#414d5d','#bbc4c9','#ededdf','#813737','#344965'][Math.floor(Math.random()*5)];
+    c.beginPath();c.roundRect(x,y+11,75,20,5);c.roundRect(x+8,y-6,59,26,10);c.fill();
+    c.fillStyle='#445263';c.fillRect(x+14,y-2,47,12);
+    c.fillStyle='#bd4741';c.fillRect(x+2,y+15,15,5);c.fillRect(x+58,y+15,15,5);
+  }
+  c.fillStyle='#ebc737';c.fillRect(0,201,w,5);c.fillStyle='#d6d4ca';c.fillRect(0,206,w,50);
+},true);
+sign(frontage,parking,0,1.34,.055,73,2.64,Math.PI);
 const glass=print(256,512,(c,w,h)=>{
   const g=c.createLinearGradient(0,0,0,h);
   g.addColorStop(0,'#9ac5e8');g.addColorStop(.52,'#f1fafb');g.addColorStop(.54,'#a4b5b1');g.addColorStop(1,'#7b919c');
   c.fillStyle=g;c.fillRect(0,0,w,h);
   c.transform(1,0,-.62,1,0,0);c.fillStyle='#ffffff2b';c.fillRect(290,0,49,h);c.fillRect(351,0,12,h);
 },true);
+glass.opacity=.32;glass.transparent=true;glass.depthWrite=false;
 const thanks=print(1024,192,(c,w,h)=>{
   c.fillStyle='#00549d';c.fillRect(0,0,w,h);text(c,'Merci de votre visite',512,103,56);
 },true);
-box(frontage,white,0,4,0,47,3,.15);
-box(frontage,blue,0,3.4,-.1,47,1.45,.15);
+box(frontage,white,0,4.5,0,74,4,.15);
+box(frontage,blue,0,3.4,-.1,74,1.45,.15);
 sign(frontage,thanks,0,3.4,-.19,6.9,1.294,Math.PI);
-for(let j=-17;j<17;j++) {
+for(let j=-27;j<27;j++) {
   const x=(j+.5)*1.35;
-  box(frontage,dark,x,1.34,0,1.35,2.68,.09);
+  box(frontage,dark,x-.65,1.34,0,.066,2.68,.09);
+  box(frontage,dark,x,2.64,0,1.35,.09,.09);
+  box(frontage,dark,x,.06,0,1.35,.12,.09);
   sign(frontage,glass,x,1.36,-.05,1.27,2.46,Math.PI);
   box(frontage,steel,x,.83,-.08,1.33,.075,.075);
   if(j>=-2 && j<2) {
@@ -388,10 +647,10 @@ for(let j=-17;j<17;j++) {
 batch(frontage);
 const wallGoods=group(scene);
 for(const side of [-1,1]) {
-  const wall=group(wallGoods,side*23.02,0,-8.55);
+  const wall=group(wallGoods,side*36.02,0,-18.55);
   wall.rotation.y=-side*Math.PI/2;
-  for(let row=0;row<6;row++) for(let j=0;j<149;j++) {
-    const x=-14.9+j*.2;
+  for(let row=0;row<6;row++) for(let j=0;j<249;j++) {
+    const x=-24.9+j*.2;
     sign(wall,packaging[(row*3+Math.floor(j/6))%8],x,.32+row*.35,0,.195,.278);
   }
 }
@@ -401,11 +660,11 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=T.PCFSoftShadowMap;
 keyLight.castShadow=true;
 keyLight.shadow.mapSize.set(2048,2048);
-Object.assign(keyLight.shadow.camera,{left:-32,right:32,bottom:-32,top:32,near:.1,far:80});
+Object.assign(keyLight.shadow.camera,{left:-24,right:24,bottom:-24,top:24,near:.1,far:94});
 keyLight.position.multiplyScalar(3.7);
 keyLight.shadow.normalBias=.024;
 keyLight.shadow.bias=-.00015;
-const receiver=sign(scene,new T.ShadowMaterial({opacity:.18,depthWrite:false}),0,.002,-8,47,32);
+const receiver=sign(scene,new T.ShadowMaterial({opacity:.18,depthWrite:false}),0,.002,-18,74,52);
 receiver.receiveShadow=true;
 receiver.rotation.x=-Math.PI/2;
 for(const {g} of racks) {
