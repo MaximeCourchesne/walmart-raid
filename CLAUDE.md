@@ -1,0 +1,1 @@
+This game will eventually be a browser-based game running in Cloudflare. Make sure that the game can render in a browser and eventually be deployed on CloudFlare.
